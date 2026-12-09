@@ -20,10 +20,11 @@ Aplicación Web desarrollada en Google Apps Script (V8 runtime + HTMLService) co
 3. **(Opcional) Administrador principal:** defina la propiedad del script `ADMIN_INICIAL_CORREO` (y opcionalmente `ADMIN_INICIAL_NOMBRE`). Si no existe, se usa la cuenta propietaria del script.
 4. **Inicialización:** ejecute `setup()` desde el editor. Crea las hojas y columnas, carga catálogos y usuarios iniciales con contraseñas aleatorias que aparecen **sólo en el registro de ejecución**.
 5. **Acceso inicial / recuperación:** ejecute `ingresoInicialAdministrador()` desde el editor. Asigna al Administrador principal una contraseña **aleatoria nueva** (se muestra en el registro de ejecución) y genera las contraseñas pendientes del resto de usuarios.
-6. **(Opcional) Recordatorios automáticos:** ejecute `activarRecordatoriosAutomaticos()` (diario a las 8:00 h). Para apagarlos: `desactivarRecordatoriosAutomaticos()`.
-7. **Publicación como Web App:** *Desplegar → Nuevo despliegue → Aplicación web*, **Ejecutar como:** `Yo`. Para **Quién tiene acceso** se recomienda `Cualquier usuario del dominio` si la institución usa Google Workspace; `Cualquier usuario` sólo si es indispensable.
+6. **Planner (Fase 1):** ejecute `migrarAPlanner()` desde el editor. Crea un plan por proyecto (más "Acuerdos sin proyecto"), ubica cada acuerdo en la columna "Acuerdos de minuta" o "Acuerdos individuales", convierte los responsables en asignaciones y agrega las subdirecciones como miembros. Puede ejecutarse varias veces sin duplicar nada. Revise en el registro de ejecución la lista `sinResolver`: son responsables registrados sólo con nombre que no se pudieron convertir a correo; corríjalos en el acuerdo.
+7. **(Opcional) Recordatorios automáticos:** ejecute `activarRecordatoriosAutomaticos()` (diario a las 8:00 h). Para apagarlos: `desactivarRecordatoriosAutomaticos()`.
+8. **Publicación como Web App:** *Desplegar → Nuevo despliegue → Aplicación web*, **Ejecutar como:** `Yo`. Para **Quién tiene acceso** se recomienda `Cualquier usuario del dominio` si la institución usa Google Workspace; `Cualquier usuario` sólo si es indispensable.
 
-> `setup()`, `ingresoInicialAdministrador()`, `activarRecordatoriosAutomaticos()`, `desactivarRecordatoriosAutomaticos()` y `procesarRecordatorios()` son públicas para que el editor y los activadores puedan ejecutarlas, pero verifican que las ejecute la **cuenta propietaria** (o un activador real del proyecto). Desde la Web App fallan.
+> `setup()`, `ingresoInicialAdministrador()`, `migrarAPlanner()`, `activarRecordatoriosAutomaticos()`, `desactivarRecordatoriosAutomaticos()` y `procesarRecordatorios()` son públicas para que el editor y los activadores puedan ejecutarlas, pero verifican que las ejecute la **cuenta propietaria** (o un activador real del proyecto). Desde la Web App fallan.
 
 ---
 
@@ -33,11 +34,24 @@ Aplicación Web desarrollada en Google Apps Script (V8 runtime + HTMLService) co
 3. **Minutas:** `Folio`, `ID_Proyecto`, `Etapa`, `Nombre_Reunión`, `Fecha`, `Lugar`, `Objetivos`, `Creado_Por`, `Fecha_Creación`.
 4. **Asistencia:** `ID_Asistencia`, `Folio_Minuta`, `Nombre`, `Dependencia_Area`, `Cargo`, `Correo Electrónico`, `Asistencia`.
 5. **OrdenDelDia:** `ID_Punto`, `Folio_Minuta`, `Número_Punto`, `Descripción_Punto`.
-6. **Acuerdos:** `ID_Acuerdo`, `Folio_Minuta`, `Tipo`, `Descripción_Acuerdo`, `Prioridad`, `Solicitantes`, `Responsables`, `Fecha_Límite`, `Subdirección_Asignada`, `Estatus`, `Origen`, `Creado_Por`, `Fecha_Creación`, `Fecha_Modificación`, `ID_Proyecto`, `Jefaturas_Asignadas`, `Fecha_Inicio`, `Avance`, `Fecha_Límite_Original`, `Fecha_Cierre`, `Cerrado_Por`, `Último_Recordatorio`.
+6. **Acuerdos:** `ID_Acuerdo`, `Folio_Minuta`, `Tipo`, `Descripción_Acuerdo`, `Prioridad`, `Solicitantes`, `Responsables`, `Fecha_Límite`, `Subdirección_Asignada`, `Estatus`, `Origen`, `Creado_Por`, `Fecha_Creación`, `Fecha_Modificación`, `ID_Proyecto`, `Jefaturas_Asignadas`, `Fecha_Inicio`, `Avance`, `Fecha_Límite_Original`, `Fecha_Cierre`, `Cerrado_Por`, `Último_Recordatorio`, `ID_Plan`, `ID_Columna`, `Orden_Columna`, `Título`.
 7. **Catálogos:** `Tipo`, `Valor`, `Padre`.
 8. **Log_Notificaciones:** `ID_Log`, `ID_Acuerdo`, `Correo_Destino`, `Asunto`, `Fecha_Envío`, `Estatus_Envío`.
 9. **Comentarios_Seguimiento:** `ID_Comentario`, `ID_Acuerdo`, `Usuario`, `Fecha_Hora`, `Comentario`, `Tipo` (`Comentario`, `Evento_Estatus`, `Evento_Prorroga`, `Evento_Recordatorio`).
 10. **Usuarios:** `Correo`, `Nombre`, `Rol`, `Subdirección`, `Activo`, `Jefatura_Departamento`, `Contrasena_Hash`, `Contrasena_Actualizada`.
+
+**Planner** (la hoja `Acuerdos` es la hoja de tareas):
+
+11. **Planes:** `ID_Plan`, `Nombre`, `Descripción`, `Color`, `Origen` (`Proyecto`/`Libre`), `ID_Proyecto`, `Estatus` (`Activo`/`Archivado`), `Creado_Por`, `Fecha_Creación`.
+12. **Columnas:** `ID_Columna`, `ID_Plan`, `Nombre`, `Orden`.
+13. **Miembros_Plan:** `ID_Plan`, `Tipo` (`Usuario`/`Subdirección`), `Valor`, `Rol_Plan` (`Propietario`/`Miembro`/`Lector`).
+14. **Asignaciones:** `ID_Acuerdo`, `Correo`, `Fecha_Asignación`, `Asignado_Por` — fuente de verdad de los responsables.
+15. **Checklist**, **Etiquetas**, **Etiquetas_Tarea**, **Adjuntos**: creadas para las fases 2 y 3.
+
+### Archivos del backend
+- `Code.gs`: núcleo, autenticación, acuerdos, minutas, usuarios, catálogos y KPIs.
+- `Repositorio.gs`: acceso a hojas con caché por ejecución (`tabla_`).
+- `Planner.gs`: planes, columnas, miembros, asignaciones y migración.
 
 Las columnas nuevas se agregan automáticamente al final de las hojas existentes (al ejecutar `setup()` o al primer uso); no se pierden datos.
 
@@ -58,6 +72,12 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - **Control de versión:** si otra persona modificó el acuerdo mientras se editaba, el guardado se rechaza y se pide recargar.
 - Los responsables pueden registrarse por correo o por nombre; los nombres se resuelven a correo con Usuarios, asistentes predeterminados y listas de asistencia.
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
+
+### Planes (Fase 1)
+- Cada proyecto tiene su plan; los acuerdos nuevos se ubican solos en el plan de su proyecto (o en "Acuerdos sin proyecto") y en la columna según su origen.
+- Pueden crear planes el **Administrador** y el **Operador** (queda como Propietario y su subdirección como Miembro). El Propietario administra el plan, sus columnas y sus miembros.
+- **Pertenecer a un plan no da acceso a más tareas**: dentro de un plan cada persona ve sólo las tareas que ya podía ver o en las que está asignada.
+- Una columna sólo se elimina si no tiene ninguna tarea (aunque sean tareas que su dueño no ve) y un plan conserva al menos una columna. Los planes se archivan, no se borran.
 
 ---
 
