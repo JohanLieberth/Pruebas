@@ -39,6 +39,49 @@
   ];
 
   // ==========================================
+  // ESCAPADO SEGURO DE HTML (prevención de XSS)
+  // ==========================================
+  // Toda plantilla que se asigne a innerHTML debe construirse con html`...`:
+  // cada valor interpolado se escapa salvo que ya sea HtmlSeguro (otra
+  // plantilla html`...`, js(...) o crudo(...) con HTML constante).
+  function esc(valor) {
+    return String(valor === undefined || valor === null ? '' : valor)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/`/g, '&#96;');
+  }
+
+  function HtmlSeguro(texto) { this.texto = texto; }
+  HtmlSeguro.prototype.toString = function() { return this.texto; };
+
+  function valorHtml(v) {
+    if (v instanceof HtmlSeguro) return v.texto;
+    if (Array.isArray(v)) return v.map(valorHtml).join('');
+    return esc(v);
+  }
+
+  function html(strings) {
+    let salida = strings[0];
+    for (let i = 1; i < strings.length; i++) {
+      salida += valorHtml(arguments[i]) + strings[i];
+    }
+    return new HtmlSeguro(salida);
+  }
+
+  /** Argumento seguro para atributos onclick="fn(${js(valor)})". */
+  function js(valor) {
+    return new HtmlSeguro(esc(JSON.stringify(String(valor === undefined || valor === null ? '' : valor))));
+  }
+
+  /** Marca como seguro HTML que ya fue construido con html`...` o que es constante. */
+  function crudo(texto) {
+    return new HtmlSeguro(String(texto));
+  }
+
+  // ==========================================
   // INICIALIZACIÓN
   // ==========================================
   document.addEventListener('DOMContentLoaded', function() {
@@ -190,6 +233,7 @@
     GLOBAL_ACUERDOS = [];
     GLOBAL_USUARIOS = [];
     ACUERDO_ACTUAL_DETALLE_ID = null;
+    ACUERDO_DETALLE_ACTUAL = null;
     mostrarLogin();
   }
 
@@ -417,7 +461,7 @@
           (GLOBAL_CATALOGOS.Subdirección || []).forEach(sub => {
             const div = document.createElement('div');
             div.className = 'form-check form-check-inline me-3 mb-1';
-            div.innerHTML = `
+            div.innerHTML = html`
               <input class="form-check-input chk-subdireccion" type="checkbox" value="${sub}" id="sub-chk-${sub.replace(/\s+/g, '-')}" onchange="actualizarJefaturasFormAcuerdo();">
               <label class="form-check-label small" for="sub-chk-${sub.replace(/\s+/g, '-')}">${sub}</label>
             `;
@@ -438,7 +482,7 @@
       (GLOBAL_CATALOGOS.Subdirección || []).forEach(sub => {
         const div = document.createElement('div');
         div.className = 'form-check form-check-inline me-3 mb-1';
-        div.innerHTML = `
+        div.innerHTML = html`
           <input class="form-check-input chk-operador-subdireccion" type="checkbox" value="${sub}" id="op-sub-chk-${sub.replace(/\s+/g, '-')}" onchange="actualizarJefaturasModalOperador();">
           <label class="form-check-label small" for="op-sub-chk-${sub.replace(/\s+/g, '-')}">${sub}</label>
         `;
@@ -468,7 +512,7 @@
         const div = document.createElement('div');
         div.className = 'form-check form-check-inline me-3 mb-1';
         const isChecked = jefaturasSeleccionadas.includes(jef);
-        div.innerHTML = `
+        div.innerHTML = html`
           <input class="form-check-input chk-jefatura" type="checkbox" value="${jef}" id="jef-op-chk-${jef.replace(/\s+/g, '-')}" ${isChecked ? 'checked' : ''}>
           <label class="form-check-label small" for="jef-op-chk-${jef.replace(/\s+/g, '-')}">${jef}</label>
         `;
@@ -497,7 +541,7 @@
         const div = document.createElement('div');
         div.className = 'form-check form-check-inline me-3 mb-1';
         const isChecked = jefaturasSeleccionadas.includes(jef);
-        div.innerHTML = `
+        div.innerHTML = html`
           <input class="form-check-input chk-form-jefatura" type="checkbox" value="${jef}" id="form-jef-chk-${jef.replace(/\s+/g, '-')}" ${isChecked ? 'checked' : ''}>
           <label class="form-check-label small" for="form-jef-chk-${jef.replace(/\s+/g, '-')}">${jef}</label>
         `;
@@ -719,7 +763,7 @@
             navegarA('detalle-acuerdo', a.ID_Acuerdo);
           };
 
-          item.innerHTML = `
+          item.innerHTML = html`
             <div>
               <div class="fw-bold text-dark">${a.ID_Acuerdo} — <span class="fw-normal">${a.Descripción_Acuerdo.substring(0, 50)}...</span></div>
               <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>${a.Subdirección_Asignada} | Límite: ${a.Fecha_Límite}</small>
@@ -746,7 +790,7 @@
         } else {
           admKpis.tablaProductividad.forEach(row => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
+            tr.innerHTML = html`
               <td class="fw-semibold text-primary">${row.responsable}</td>
               <td class="text-center fw-bold">${row.totalAsignados}</td>
               <td class="text-center text-success fw-bold">${row.cerrados}</td>
@@ -766,7 +810,7 @@
         } else {
           mesEntries.forEach(([mes, count]) => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
+            tr.innerHTML = html`
               <td class="fw-medium">${mes}</td>
               <td class="text-end fw-bold text-success">${count}</td>
             `;
@@ -811,7 +855,7 @@
       const badgeClass = p.Estatus === 'Activo' ? 'bg-success' : (p.Estatus === 'Inactivo' ? 'bg-secondary' : 'bg-dark');
       const etapaActual = p.Etapa || 'Planeación';
 
-      tr.innerHTML = `
+      tr.innerHTML = html`
         <td class="fw-bold">${p.ID_Proyecto}</td>
         <td class="fw-semibold">${p.Nombre_Proyecto}</td>
         <td class="text-muted small">${p.Descripción || '-'}</td>
@@ -820,11 +864,11 @@
         <td class="small">${p.Fecha_Creación}</td>
         <td class="small">${p.Creado_Por}</td>
         <td class="text-end">
-          ${CURRENT_USER.rol === 'Administrador' ? `
-            <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="abrirModalCambiarEtapaProyecto('${p.ID_Proyecto}', '${etapaActual}')" title="Modificar Etapa">
+          ${CURRENT_USER.rol === 'Administrador' ? html`
+            <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="abrirModalCambiarEtapaProyecto(${js(p.ID_Proyecto)}, ${js(etapaActual)})" title="Modificar Etapa">
               <i class="bi bi-diagram-2"></i>
             </button>
-            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarProyecto('${p.ID_Proyecto}')" title="Editar">
+            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarProyecto(${js(p.ID_Proyecto)})" title="Editar">
               <i class="bi bi-pencil"></i>
             </button>
           ` : '-'}
@@ -1043,7 +1087,7 @@
 
     minutas.forEach(m => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `
+      tr.innerHTML = html`
         <td class="fw-bold text-primary">${m.Folio}</td>
         <td class="fw-semibold">${m.Nombre_Reunión}</td>
         <td><span class="badge bg-light text-dark border">${m.Etapa}</span></td>
@@ -1051,14 +1095,14 @@
         <td class="small text-muted">${m.Lugar || '-'}</td>
         <td class="small text-muted">${m.Creado_Por}</td>
         <td class="text-end">
-          <button class="btn btn-outline-success btn-sm rounded-circle me-1" onclick="enviarMinutaPorCorreoUI('${m.Folio}')" title="Enviar por Correo">
+          <button class="btn btn-outline-success btn-sm rounded-circle me-1" onclick="enviarMinutaPorCorreoUI(${js(m.Folio)})" title="Enviar por Correo">
             <i class="bi bi-envelope-at"></i>
           </button>
-          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="verDetalleMinutaModal('${m.Folio}')" title="Ver Detalle">
+          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="verDetalleMinutaModal(${js(m.Folio)})" title="Ver Detalle">
             <i class="bi bi-eye"></i>
           </button>
-          ${CURRENT_USER.rol === 'Administrador' ? `
-            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarMinuta('${m.Folio}')" title="Editar">
+          ${CURRENT_USER.rol === 'Administrador' ? html`
+            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarMinuta(${js(m.Folio)})" title="Editar">
               <i class="bi bi-pencil"></i>
             </button>
           ` : ''}
@@ -1106,7 +1150,7 @@
   function abrirModalNuevaMinuta() {
     document.getElementById('form-minuta').reset();
     document.getElementById('minuta-folio').value = '';
-    document.getElementById('minuta-fecha').value = new Date().toISOString().split('T')[0];
+    document.getElementById('minuta-fecha').value = hoyLocalISO();
 
     document.querySelector('#tabla-form-asistencia tbody').innerHTML = '';
     document.querySelector('#tabla-form-odd tbody').innerHTML = '';
@@ -1139,7 +1183,7 @@
   function agregarFilaAsistenciaPredeterminada(nombre = '', cargo = '', correo = '', asistio = true) {
     const tbody = document.querySelector('#tabla-form-asistencia tbody');
     const tr = document.createElement('tr');
-    tr.innerHTML = `
+    tr.innerHTML = html`
       <td class="text-center">
         <input type="checkbox" class="form-check-input ast-chk" ${asistio ? 'checked' : ''}>
       </td>
@@ -1163,7 +1207,7 @@
     const numPunto = num || `${count}.0`;
 
     const tr = document.createElement('tr');
-    tr.innerHTML = `
+    tr.innerHTML = html`
       <td><input type="text" class="form-control form-control-sm odd-num" value="${numPunto}" placeholder="1.0"></td>
       <td><input type="text" class="form-control form-control-sm odd-desc" value="${desc}" placeholder="Descripción del punto" required></td>
       <td class="text-center">
@@ -1216,17 +1260,17 @@
       .map(s => s.trim().toLowerCase())
       .filter(Boolean);
 
-    let html = '<div class="acu-resp-container p-1 border rounded bg-white" style="max-height: 105px; overflow-y: auto; font-size: 0.78rem;">';
+    let salida = '<div class="acu-resp-container p-1 border rounded bg-white" style="max-height: 105px; overflow-y: auto; font-size: 0.78rem;">';
 
     if (asistentes.length === 0) {
-      html += '<span class="text-muted small px-1 d-block">Sin asistentes en lista</span>';
+      salida += '<span class="text-muted small px-1 d-block">Sin asistentes en lista</span>';
     } else {
       asistentes.forEach(ast => {
         const isChecked = respSelArray.includes(ast.identificador.toLowerCase()) ||
                           respSelArray.includes(ast.nombre.toLowerCase()) ||
                           (ast.correo && respSelArray.includes(ast.correo.toLowerCase()));
         const soloNombre = ast.nombre || ast.identificador;
-        html += `
+        salida += html`
           <div class="form-check m-0 py-0 text-truncate" title="${soloNombre}">
             <input class="form-check-input acu-resp-chk" type="checkbox" value="${ast.identificador}" ${isChecked ? 'checked' : ''}>
             <label class="form-check-label small">${soloNombre}</label>
@@ -1239,7 +1283,7 @@
     const idsAsistentes = new Set(asistentes.map(a => a.identificador.toLowerCase()).concat(asistentes.map(a => a.nombre.toLowerCase())).concat(asistentes.map(a => a.correo.toLowerCase())));
     respSelArray.forEach(respItem => {
       if (!idsAsistentes.has(respItem) && respItem) {
-        html += `
+        salida += html`
           <div class="form-check m-0 py-0 text-truncate" title="${respItem}">
             <input class="form-check-input acu-resp-chk" type="checkbox" value="${respItem}" checked>
             <label class="form-check-label small text-muted">${respItem}</label>
@@ -1248,8 +1292,8 @@
       }
     });
 
-    html += '</div>';
-    return html;
+    salida += '</div>';
+    return crudo(salida);
   }
 
   function actualizarResponsablesAcuerdosMinuta() {
@@ -1275,7 +1319,7 @@
     const desc = acuObj ? acuObj.Descripción_Acuerdo : '';
     const prio = acuObj ? acuObj.Prioridad : 'Media';
     const resp = acuObj ? (acuObj.Responsables || '') : '';
-    const fLim = acuObj ? acuObj.Fecha_Límite : new Date().toISOString().split('T')[0];
+    const fLim = acuObj ? formatearSoloFecha(acuObj.Fecha_Límite) : hoyLocalISO();
 
     // Subdirecciones actuales en array
     const subSelRaw = acuObj ? (acuObj.Subdirección_Asignada || '') : '';
@@ -1283,19 +1327,19 @@
 
     let projOptionsHTML = '<option value="">-- Sin Proyecto --</option>';
     (GLOBAL_PROYECTOS || []).forEach(p => {
-      projOptionsHTML += `<option value="${p.ID_Proyecto}" ${p.ID_Proyecto === projId ? 'selected' : ''}>${p.ID_Proyecto}</option>`;
+      projOptionsHTML += html`<option value="${p.ID_Proyecto}" ${p.ID_Proyecto === projId ? 'selected' : ''}>${p.ID_Proyecto}</option>`;
     });
 
     let prioOptionsHTML = '';
     (GLOBAL_CATALOGOS.Prioridad || []).forEach(p => {
-      prioOptionsHTML += `<option value="${p}" ${p === prio ? 'selected' : ''}>${p}</option>`;
+      prioOptionsHTML += html`<option value="${p}" ${p === prio ? 'selected' : ''}>${p}</option>`;
     });
 
     // Checkboxes para subdirecciones
     let subChecksHTML = '<div class="acu-sub-container p-1 border rounded bg-white" style="max-height: 105px; overflow-y: auto; font-size: 0.78rem;">';
     (GLOBAL_CATALOGOS.Subdirección || []).forEach((sub, sIdx) => {
       const isChecked = subSelArray.includes(sub.toLowerCase().trim());
-      subChecksHTML += `
+      subChecksHTML += html`
         <div class="form-check m-0 py-0 text-truncate" title="${sub}">
           <input class="form-check-input acu-sub-chk" type="checkbox" value="${sub}" ${isChecked ? 'checked' : ''}>
           <label class="form-check-label small">${sub}</label>
@@ -1309,11 +1353,11 @@
 
     const idAcuStr = acuObj ? (acuObj.ID_Acuerdo || '') : '';
 
-    tr.innerHTML = `
+    tr.innerHTML = html`
       <td>
         <input type="hidden" class="acu-id-hidden" value="${idAcuStr}">
         <input type="text" class="form-control form-control-xs mb-1 acu-proj-search" style="font-size: 0.72rem; padding: 2px 5px;" placeholder="🔍 Buscar proyecto..." oninput="filtrarSelectProyectoFila(this);">
-        <select class="form-select form-select-sm acu-proyecto">${projOptionsHTML}</select>
+        <select class="form-select form-select-sm acu-proyecto">${crudo(projOptionsHTML)}</select>
       </td>
       <td>
         <select class="form-select form-select-sm acu-tipo">
@@ -1324,10 +1368,10 @@
         </select>
       </td>
       <td><textarea class="form-control form-control-sm acu-desc" rows="3" placeholder="Descripción" required>${desc}</textarea></td>
-      <td><select class="form-select form-select-sm acu-prio">${prioOptionsHTML}</select></td>
+      <td><select class="form-select form-select-sm acu-prio">${crudo(prioOptionsHTML)}</select></td>
       <td class="col-acu-resp">${respChecksHTML}</td>
       <td><input type="date" class="form-control form-control-sm acu-flim" value="${fLim}" required></td>
-      <td>${subChecksHTML}</td>
+      <td>${crudo(subChecksHTML)}</td>
       <td class="text-center">
         <button type="button" class="btn btn-outline-danger btn-sm border-0" onclick="this.closest('tr').remove();"><i class="bi bi-trash"></i></button>
       </td>
@@ -1388,7 +1432,8 @@
           fechaLimite: row.querySelector('.acu-flim').value,
           subdireccionAsignada: selectedSubs.join(', '),
           jefaturasAsignadas: '',
-          estatus: 'Pendiente'
+          // El estatus sólo se fija al crear; editar la minuta no lo reinicia.
+          estatus: idAcuVal ? undefined : 'Pendiente'
         });
       }
     });
@@ -1464,7 +1509,7 @@
         document.querySelector('#tabla-form-acuerdos tbody').innerHTML = '';
         det.acuerdos.forEach(a => agregarFilaAcuerdoMinuta(a));
 
-        document.getElementById('modalMinutaTitle').innerHTML = `<i class="bi bi-pencil-square me-2"></i>Editar Minuta ${m.Folio}`;
+        document.getElementById('modalMinutaTitle').innerHTML = html`<i class="bi bi-pencil-square me-2"></i>Editar Minuta ${m.Folio}`;
         const modal = new bootstrap.Modal(document.getElementById('modalMinuta'));
         modal.show();
       })
@@ -1505,6 +1550,68 @@
     return str;
   }
 
+  // ==========================================
+  // REGLAS DE ESTATUS, AVANCE Y FECHAS (espejo de las reglas del servidor)
+  // ==========================================
+  const ESTATUS_CERRADOS_UI = ['Cumplido', 'Cancelado'];
+  const TRANSICIONES_UI = {
+    'Pendiente': ['En Proceso', 'Cumplido', 'Cancelado'],
+    'En Proceso': ['Pendiente', 'Cumplido', 'Cancelado'],
+    'Cumplido': ['En Proceso'],
+    'Cancelado': ['Pendiente']
+  };
+  let ACUERDO_DETALLE_ACTUAL = null;
+
+  function hoyLocalISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /** Estatus que se pueden elegir desde el actual (el servidor vuelve a validarlo). */
+  function estatusPermitidosUI(actual) {
+    const catalogo = (GLOBAL_CATALOGOS.Estatus && GLOBAL_CATALOGOS.Estatus.length) ? GLOBAL_CATALOGOS.Estatus : Object.keys(TRANSICIONES_UI);
+    if (!actual) return catalogo.slice();
+    const cerrado = ESTATUS_CERRADOS_UI.includes(actual);
+    if (cerrado && CURRENT_USER.rol !== 'Administrador') return [actual];
+    let destinos = TRANSICIONES_UI[actual] ? TRANSICIONES_UI[actual].slice() : catalogo.filter(e => e !== actual);
+    if (!cerrado) {
+      catalogo.forEach(e => {
+        if (!TRANSICIONES_UI[e] && e !== actual && !destinos.includes(e)) destinos.push(e);
+      });
+    }
+    return [actual].concat(destinos.filter(e => catalogo.includes(e)));
+  }
+
+  function poblarSelectEstatus(selId, actual) {
+    poblarSelect(selId, estatusPermitidosUI(actual));
+    const sel = document.getElementById(selId);
+    if (sel) sel.value = actual || 'Pendiente';
+  }
+
+  function actualizarAyudaMotivo(selId, motivoId, ayudaId, estatusOriginal) {
+    const sel = document.getElementById(selId);
+    const motivo = document.getElementById(motivoId);
+    const ayuda = document.getElementById(ayudaId);
+    if (!sel || !motivo || !ayuda) return;
+    const original = estatusOriginal !== undefined ? estatusOriginal : (sel.dataset.estatusOriginal || '');
+    const nuevo = sel.value;
+    const requiere = original && nuevo !== original && (ESTATUS_CERRADOS_UI.includes(nuevo) || ESTATUS_CERRADOS_UI.includes(original));
+    motivo.required = !!requiere;
+    ayuda.innerText = requiere ? 'Se requiere un comentario para este cambio de estatus.' : '';
+    ayuda.className = requiere ? 'form-text text-danger fw-semibold' : 'form-text';
+  }
+
+  function barraAvance(avance, estatus) {
+    const n = Math.max(0, Math.min(100, parseInt(avance, 10) || 0));
+    const color = estatus === 'Cumplido' ? 'bg-success' : (estatus === 'Cancelado' ? 'bg-secondary' : 'bg-primary');
+    return html`<div class="progress" style="height: 14px; min-width: 70px;" title="${n}%"><div class="progress-bar ${color}" style="width: ${n}%; font-size: 0.65rem;">${n}%</div></div>`;
+  }
+
+  function buscarAcuerdoCache(idAcuerdo) {
+    if (ACUERDO_DETALLE_ACTUAL && ACUERDO_DETALLE_ACTUAL.ID_Acuerdo === idAcuerdo) return ACUERDO_DETALLE_ACTUAL;
+    return (GLOBAL_ACUERDOS || []).find(item => item.ID_Acuerdo === idAcuerdo) || null;
+  }
+
   function obtenerBadgeClassEstatus(estatus) {
     const est = String(estatus || '').trim();
     if (est === 'Cumplido') return 'bg-success text-white';
@@ -1519,11 +1626,11 @@
     tbody.innerHTML = '';
 
     if (acuerdos.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No hay acuerdos registrados</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">No hay acuerdos registrados</td></tr>';
       return;
     }
 
-    const hoyStr = new Date().toISOString().split('T')[0];
+    const hoyStr = hoyLocalISO();
 
     acuerdos.forEach(a => {
       const tr = document.createElement('tr');
@@ -1545,27 +1652,28 @@
       const estBadge = obtenerBadgeClassEstatus(a.Estatus);
       const descSubJef = `Sub: ${a.Subdirección_Asignada || 'N/A'}${a.Jefaturas_Asignadas ? ' | Jef: ' + a.Jefaturas_Asignadas : ''}`;
 
-      tr.innerHTML = `
-        <td class="fw-bold"><a href="#" onclick="navegarA('detalle-acuerdo', '${a.ID_Acuerdo}'); return false;">${a.ID_Acuerdo}</a></td>
+      tr.innerHTML = html`
+        <td class="fw-bold"><a href="#" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)}); return false;">${a.ID_Acuerdo}</a></td>
         <td class="small text-muted">${a.ID_Proyecto || '-'}</td>
-        <td class="small">${a.Folio_Minuta ? '<span class="text-primary fw-semibold">'+a.Folio_Minuta+'</span>' : '<span class="text-muted">Individual</span>'}</td>
+        <td class="small">${a.Folio_Minuta ? html`<span class="text-primary fw-semibold">${a.Folio_Minuta}</span>` : crudo('<span class="text-muted">Individual</span>')}</td>
         <td class="small">${a.Tipo}</td>
         <td class="small fw-medium">${a.Descripción_Acuerdo.substring(0, 50)}${a.Descripción_Acuerdo.length > 50 ? '...' : ''}</td>
         <td><span class="badge ${prioBadge}">${a.Prioridad}</span></td>
         <td class="small text-truncate" style="max-width: 160px;" title="${descSubJef}">${descSubJef}</td>
         <td class="small text-truncate" style="max-width: 140px;">${a.Responsables}</td>
         <td class="small fw-bold">${fechaCorta}</td>
+        <td>${barraAvance(a.Avance, a.Estatus)}</td>
         <td><span class="badge ${estBadge}">${a.Estatus}</span></td>
         <td class="text-end">
-          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="navegarA('detalle-acuerdo', '${a.ID_Acuerdo}')" title="Ver Detalle">
+          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)})" title="Ver Detalle">
             <i class="bi bi-eye"></i>
           </button>
-          ${(CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura') ? `
-            <button class="btn btn-outline-warning btn-sm rounded-circle" onclick="abrirModalCambiarEstatusOperador('${a.ID_Acuerdo}', '${a.Estatus}', '${a.Jefaturas_Asignadas || ''}', '${a.Subdirección_Asignada || ''}')" title="Cambiar Estatus / Asignar">
+          ${(CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura') ? html`
+            <button class="btn btn-outline-warning btn-sm rounded-circle" onclick="abrirModalCambiarEstatusOperador(${js(a.ID_Acuerdo)}, ${js(a.Estatus)}, ${js(a.Jefaturas_Asignadas || '')}, ${js(a.Subdirección_Asignada || '')})" title="Cambiar Estatus / Asignar">
               <i class="bi bi-arrow-repeat"></i>
             </button>
-          ` : (CURRENT_USER.rol === 'Administrador' ? `
-            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarAcuerdo('${a.ID_Acuerdo}')" title="Editar">
+          ` : (CURRENT_USER.rol === 'Administrador' ? html`
+            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarAcuerdo(${js(a.ID_Acuerdo)})" title="Editar">
               <i class="bi bi-pencil"></i>
             </button>
           ` : '')}
@@ -1577,10 +1685,17 @@
 
   function abrirModalCambiarEstatusOperador(idAcuerdo, estatusActual, jefaturasActuales, subdireccionesActuales = '') {
     document.getElementById('modal-estatus-id-acuerdo').value = idAcuerdo;
-    document.getElementById('modal-estatus-select').value = estatusActual;
+    const acCache = buscarAcuerdoCache(idAcuerdo);
+    poblarSelectEstatus('modal-estatus-select', estatusActual);
+    const selEst = document.getElementById('modal-estatus-select');
+    selEst.dataset.estatusOriginal = estatusActual || '';
+    document.getElementById('modal-estatus-version').value = acCache ? (acCache.Version || '') : '';
+    document.getElementById('modal-estatus-avance').value = acCache ? (acCache.Avance || 0) : 0;
+    document.getElementById('modal-estatus-motivo').value = '';
+    actualizarAyudaMotivo('modal-estatus-select', 'modal-estatus-motivo', 'modal-estatus-motivo-ayuda');
 
     if (!subdireccionesActuales) {
-      const ac = GLOBAL_ACUERDOS.find(item => item.ID_Acuerdo === idAcuerdo);
+      const ac = acCache;
       if (ac) {
         subdireccionesActuales = ac.Subdirección_Asignada || '';
         if (!jefaturasActuales) jefaturasActuales = ac.Jefaturas_Asignadas || '';
@@ -1615,8 +1730,20 @@
   function guardarCambioEstatusModal() {
     const idA = document.getElementById('modal-estatus-id-acuerdo').value;
     const nuevoEstatus = document.getElementById('modal-estatus-select').value;
+    const estatusOriginal = document.getElementById('modal-estatus-select').dataset.estatusOriginal || '';
+    const motivo = document.getElementById('modal-estatus-motivo').value.trim();
 
-    const data = { estatus: nuevoEstatus };
+    if (nuevoEstatus !== estatusOriginal && (ESTATUS_CERRADOS_UI.includes(nuevoEstatus) || ESTATUS_CERRADOS_UI.includes(estatusOriginal)) && !motivo) {
+      mostrarToast('Escriba un comentario o motivo para este cambio de estatus.', true);
+      return;
+    }
+
+    const data = {
+      estatus: nuevoEstatus,
+      avance: document.getElementById('modal-estatus-avance').value,
+      comentarioCambio: motivo,
+      versionEsperada: document.getElementById('modal-estatus-version').value
+    };
 
     if (CURRENT_USER.rol === 'Operador') {
       const selectedSubs = [];
@@ -1700,7 +1827,7 @@
       const div = document.createElement('div');
       div.className = 'form-check m-0 py-1 text-truncate';
       div.title = `${ast.nombre} (${ast.cargo})`;
-      div.innerHTML = `
+      div.innerHTML = html`
         <input class="form-check-input chk-acuerdo-responsable" type="checkbox" value="${ast.correo || ast.nombre}" id="resp-ind-chk-${ast.correo.replace(/[@.]/g, '-')}" ${isChecked ? 'checked' : ''}>
         <label class="form-check-label small" for="resp-ind-chk-${ast.correo.replace(/[@.]/g, '-')}">
           <strong>${ast.nombre}</strong> <span class="text-muted fs-8">(${ast.cargo})</span>
@@ -1715,7 +1842,7 @@
         const div = document.createElement('div');
         div.className = 'form-check m-0 py-1 text-truncate';
         div.title = respItem;
-        div.innerHTML = `
+        div.innerHTML = html`
           <input class="form-check-input chk-acuerdo-responsable" type="checkbox" value="${respItem}" checked id="resp-ind-chk-extra-${respItem.replace(/[^a-zA-Z0-9]/g, '-')}">
           <label class="form-check-label small text-muted" for="resp-ind-chk-extra-${respItem.replace(/[^a-zA-Z0-9]/g, '-')}">
             ${respItem}
@@ -1731,7 +1858,16 @@
     document.getElementById('acuerdo-id').value = '';
     document.getElementById('acuerdo-origen').value = 'Individual';
     document.getElementById('acuerdo-folio-minuta').value = '';
-    document.getElementById('acuerdo-fecha-limite').value = new Date().toISOString().split('T')[0];
+    document.getElementById('acuerdo-fecha-limite').value = hoyLocalISO();
+    document.getElementById('acuerdo-fecha-inicio').value = hoyLocalISO();
+    document.getElementById('acuerdo-avance').value = 0;
+    document.getElementById('acuerdo-version').value = '';
+    document.getElementById('acuerdo-motivo').value = '';
+    document.getElementById('acuerdo-fecha-original-info').classList.add('d-none');
+    poblarSelectEstatus('acuerdo-estatus', '');
+    document.getElementById('acuerdo-estatus').value = 'Pendiente';
+    document.getElementById('acuerdo-estatus').dataset.estatusOriginal = '';
+    actualizarAyudaMotivo('acuerdo-estatus', 'acuerdo-motivo', 'acuerdo-motivo-ayuda');
 
     poblarCheckboxesSubdireccionesJefaturas();
     poblarResponsablesAcuerdoIndividual([]);
@@ -1764,7 +1900,7 @@
   }
 
   function abrirModalEditarAcuerdo(idAcuerdo) {
-    const a = GLOBAL_ACUERDOS.find(item => item.ID_Acuerdo === idAcuerdo);
+    const a = buscarAcuerdoCache(idAcuerdo);
     if (!a) return;
 
     document.getElementById('acuerdo-id').value = a.ID_Acuerdo;
@@ -1775,8 +1911,21 @@
     document.getElementById('acuerdo-prioridad').value = a.Prioridad;
     document.getElementById('acuerdo-descripcion').value = a.Descripción_Acuerdo;
     document.getElementById('acuerdo-solicitantes').value = a.Solicitantes;
-    document.getElementById('acuerdo-fecha-limite').value = a.Fecha_Límite;
-    document.getElementById('acuerdo-estatus').value = a.Estatus;
+    document.getElementById('acuerdo-fecha-limite').value = formatearSoloFecha(a.Fecha_Límite);
+    document.getElementById('acuerdo-fecha-inicio').value = formatearSoloFecha(a.Fecha_Inicio);
+    document.getElementById('acuerdo-avance').value = a.Avance || 0;
+    document.getElementById('acuerdo-version').value = a.Version || '';
+    document.getElementById('acuerdo-motivo').value = '';
+    const infoOriginal = document.getElementById('acuerdo-fecha-original-info');
+    if (a.Fecha_Límite_Original) {
+      infoOriginal.innerText = `Prorrogado. Fecha original: ${a.Fecha_Límite_Original}`;
+      infoOriginal.classList.remove('d-none');
+    } else {
+      infoOriginal.classList.add('d-none');
+    }
+    poblarSelectEstatus('acuerdo-estatus', a.Estatus);
+    document.getElementById('acuerdo-estatus').dataset.estatusOriginal = a.Estatus || '';
+    actualizarAyudaMotivo('acuerdo-estatus', 'acuerdo-motivo', 'acuerdo-motivo-ayuda');
 
     poblarResponsablesAcuerdoIndividual(a.Responsables || '');
     poblarCheckboxesSubdireccionesJefaturas();
@@ -1791,7 +1940,7 @@
 
     desbloquearCamposFormAcuerdo();
 
-    document.getElementById('modalAcuerdoTitle').innerHTML = `<i class="bi bi-pencil-square me-2"></i>Editar Acuerdo ${a.ID_Acuerdo}`;
+    document.getElementById('modalAcuerdoTitle').innerHTML = html`<i class="bi bi-pencil-square me-2"></i>Editar Acuerdo ${a.ID_Acuerdo}`;
     const modal = new bootstrap.Modal(document.getElementById('modalAcuerdo'));
     modal.show();
   }
@@ -1819,6 +1968,14 @@
       return;
     }
 
+    const estatusSel = document.getElementById('acuerdo-estatus').value;
+    const estatusOriginal = document.getElementById('acuerdo-estatus').dataset.estatusOriginal || '';
+    const motivo = document.getElementById('acuerdo-motivo').value.trim();
+    if (idA && estatusSel !== estatusOriginal && (ESTATUS_CERRADOS_UI.includes(estatusSel) || ESTATUS_CERRADOS_UI.includes(estatusOriginal)) && !motivo) {
+      mostrarToast('Escriba un comentario o motivo para este cambio de estatus.', true);
+      return;
+    }
+
     const data = {
       origen: document.getElementById('acuerdo-origen').value,
       folioMinuta: document.getElementById('acuerdo-folio-minuta').value,
@@ -1831,7 +1988,11 @@
       fechaLimite: document.getElementById('acuerdo-fecha-limite').value,
       subdireccionAsignada: selectedSubs,
       jefaturasAsignadas: selectedJefs,
-      estatus: document.getElementById('acuerdo-estatus').value
+      estatus: estatusSel,
+      fechaInicio: document.getElementById('acuerdo-fecha-inicio').value,
+      avance: document.getElementById('acuerdo-avance').value,
+      comentarioCambio: motivo,
+      versionEsperada: idA ? document.getElementById('acuerdo-version').value : ''
     };
 
     showSpinner(idA ? 'Actualizando acuerdo...' : 'Guardando acuerdo...');
@@ -1887,6 +2048,7 @@
         }
 
         const a = res.acuerdo;
+        ACUERDO_DETALLE_ACTUAL = a;
         document.getElementById('det-acuerdo-id-title').innerText = a.ID_Acuerdo;
         document.getElementById('det-acuerdo-descripcion').innerText = a.Descripción_Acuerdo;
         document.getElementById('det-acuerdo-proyecto').innerText = a.ID_Proyecto || 'Sin Proyecto';
@@ -1895,50 +2057,70 @@
         document.getElementById('det-acuerdo-tipo').innerText = a.Tipo;
         document.getElementById('det-acuerdo-prioridad').innerText = a.Prioridad;
         const estatusBadgeClass = obtenerBadgeClassEstatus(a.Estatus);
-        document.getElementById('det-acuerdo-estatus').innerHTML = `<span class="badge ${estatusBadgeClass}">${a.Estatus || '-'}</span>`;
-        document.getElementById('det-acuerdo-fecha-limite').innerText = a.Fecha_Límite;
+        document.getElementById('det-acuerdo-estatus').innerHTML = html`<span class="badge ${estatusBadgeClass}">${a.Estatus || '-'}</span>`;
+        const fechaLimiteCorta = formatearSoloFecha(a.Fecha_Límite);
+        document.getElementById('det-acuerdo-fecha-limite').innerText = fechaLimiteCorta || '-';
+        const elOriginal = document.getElementById('det-acuerdo-fecha-original');
+        if (a.Fecha_Límite_Original) {
+          elOriginal.innerText = `Prorrogado (original: ${a.Fecha_Límite_Original})`;
+          elOriginal.classList.remove('d-none');
+        } else {
+          elOriginal.classList.add('d-none');
+        }
+        document.getElementById('det-acuerdo-fecha-inicio').innerText = formatearSoloFecha(a.Fecha_Inicio) || '-';
+        document.getElementById('det-acuerdo-cierre').innerText = a.Fecha_Cierre
+          ? `${formatearSoloFecha(a.Fecha_Cierre)} por ${a.Cerrado_Por || '-'}`
+          : 'Abierto';
+        const avance = Math.max(0, Math.min(100, parseInt(a.Avance, 10) || 0));
+        const barra = document.getElementById('det-acuerdo-avance-barra');
+        barra.style.width = `${avance}%`;
+        barra.innerText = `${avance}%`;
+        barra.className = 'progress-bar ' + (a.Estatus === 'Cumplido' ? 'bg-success' : (a.Estatus === 'Cancelado' ? 'bg-secondary' : 'bg-primary'));
+        document.getElementById('det-acuerdo-avance-barra-contenedor').setAttribute('aria-valuenow', String(avance));
         document.getElementById('det-acuerdo-subdireccion').innerText = a.Subdirección_Asignada || 'Sin Asignar';
         document.getElementById('det-acuerdo-jefaturas').innerText = a.Jefaturas_Asignadas || 'Ninguna';
         document.getElementById('det-acuerdo-creado-por').innerText = a.Creado_Por;
         document.getElementById('det-acuerdo-solicitantes').innerText = a.Solicitantes || 'Ninguno';
         document.getElementById('det-acuerdo-responsables').innerText = a.Responsables;
 
-        const hoyStr = new Date().toISOString().split('T')[0];
+        const hoyStr = hoyLocalISO();
         let semBadge = '<span class="badge bg-success">En Tiempo</span>';
-        if (a.Estatus === 'Pendiente' || a.Estatus === 'En Proceso') {
-          if (a.Fecha_Límite < hoyStr) semBadge = '<span class="badge bg-danger">Vencido</span>';
-          else if (a.Fecha_Límite === hoyStr) semBadge = '<span class="badge bg-warning text-dark">Vence Hoy</span>';
+        if (!ESTATUS_CERRADOS_UI.includes(a.Estatus)) {
+          if (fechaLimiteCorta < hoyStr) semBadge = '<span class="badge bg-danger">Vencido</span>';
+          else if (fechaLimiteCorta === hoyStr) semBadge = '<span class="badge bg-warning text-dark">Vence Hoy</span>';
         } else if (a.Estatus === 'Cumplido') {
           semBadge = '<span class="badge bg-success">Cumplido</span>';
+        } else {
+          semBadge = '<span class="badge bg-dark">Cancelado</span>';
         }
         document.getElementById('det-acuerdo-semaforo').innerHTML = semBadge;
 
         const headerActions = document.getElementById('det-acuerdo-acciones-header');
         let htmlBtns = '';
 
-        // Ocultar botón "Enviar Recordatorio" para el rol Jefatura (y Lector)
-        if (CURRENT_USER.rol !== 'Jefatura' && CURRENT_USER.rol !== 'Lector') {
-          htmlBtns += `
-            <button class="btn btn-outline-warning btn-sm rounded-pill px-3" onclick="enviarRecordatorioManualUI('${a.ID_Acuerdo}')">
+        // Ocultar botón "Enviar Recordatorio" para Jefatura, Lector y acuerdos cerrados
+        if (CURRENT_USER.rol !== 'Jefatura' && CURRENT_USER.rol !== 'Lector' && !ESTATUS_CERRADOS_UI.includes(a.Estatus)) {
+          htmlBtns += html`
+            <button class="btn btn-outline-warning btn-sm rounded-pill px-3" onclick="enviarRecordatorioManualUI(${js(a.ID_Acuerdo)})">
               <i class="bi bi-bell me-1"></i> Enviar Recordatorio
             </button>
           `;
         }
 
         if (CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura') {
-          htmlBtns += `
-            <button class="btn btn-outline-warning btn-sm rounded-pill px-3" onclick="abrirModalCambiarEstatusOperador('${a.ID_Acuerdo}', '${a.Estatus}', '${a.Jefaturas_Asignadas || ''}', '${a.Subdirección_Asignada || ''}')">
+          htmlBtns += html`
+            <button class="btn btn-outline-warning btn-sm rounded-pill px-3" onclick="abrirModalCambiarEstatusOperador(${js(a.ID_Acuerdo)}, ${js(a.Estatus)}, ${js(a.Jefaturas_Asignadas || '')}, ${js(a.Subdirección_Asignada || '')})">
               <i class="bi bi-arrow-repeat me-1"></i> Cambiar Estatus / Asignar
             </button>
           `;
         } else if (CURRENT_USER.rol === 'Administrador') {
-          htmlBtns += `
-            <button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="abrirModalEditarAcuerdo('${a.ID_Acuerdo}')">
+          htmlBtns += html`
+            <button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="abrirModalEditarAcuerdo(${js(a.ID_Acuerdo)})">
               <i class="bi bi-pencil me-1"></i> Editar Acuerdo
             </button>
           `;
         }
-        headerActions.innerHTML = htmlBtns;
+        headerActions.innerHTML = htmlBtns;  // piezas construidas con html`...`
 
         renderizarNotificacionesDetalle(res.notificaciones);
         renderizarTimelineComentarios(res.comentarios);
@@ -1978,7 +2160,7 @@
 
     notifs.forEach(n => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `
+      tr.innerHTML = html`
         <td class="small">${n.Fecha_Envío}</td>
         <td class="small text-truncate" style="max-width: 150px;">${n.Correo_Destino}</td>
         <td class="small text-truncate" style="max-width: 180px;">${n.Asunto}</td>
@@ -1998,48 +2180,42 @@
       return;
     }
 
+    // Eventos del sistema: el tipo viene del servidor (columna Tipo), nunca del texto escrito por el usuario.
+    const ESTILOS_EVENTO = {
+      'Evento_Estatus': { borde: 'border-warning', badge: 'bg-warning text-dark', icono: 'bi-arrow-repeat', titulo: 'Cambio de Estatus', autor: 'Modificado por' },
+      'Evento_Recordatorio': { borde: 'border-info', badge: 'bg-info text-dark', icono: 'bi-bell-fill', titulo: 'Recordatorio Enviado', autor: 'Enviado por' },
+      'Evento_Prorroga': { borde: 'border-danger', badge: 'bg-danger', icono: 'bi-calendar-event', titulo: 'Cambio de Fecha Límite', autor: 'Modificado por' }
+    };
+
     // Renderizar orden cronológico inverso (los más recientes arriba)
     const copia = [...comentarios].reverse();
 
     copia.forEach(c => {
       const item = document.createElement('div');
       item.className = 'timeline-item';
+      const estilo = ESTILOS_EVENTO[c.Tipo];
+      // Registros históricos guardaban el tipo como prefijo del texto.
+      const texto = String(c.Comentario || '').replace(/^\[EVENTO_(ESTATUS|RECORDATORIO)\]\s*/, '');
 
-      const esEventoEstatus = String(c.Comentario || '').startsWith('[EVENTO_ESTATUS]');
-      const esEventoRecordatorio = String(c.Comentario || '').startsWith('[EVENTO_RECORDATORIO]');
-
-      if (esEventoEstatus) {
-        const textoLimpio = String(c.Comentario).replace('[EVENTO_ESTATUS]', '').trim();
-        item.innerHTML = `
-          <div class="timeline-body p-2 border-start border-4 border-warning bg-light rounded-end">
+      if (estilo) {
+        item.innerHTML = html`
+          <div class="timeline-body p-2 border-start border-4 ${estilo.borde} bg-light rounded-end">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <span class="badge bg-warning text-dark"><i class="bi bi-arrow-repeat me-1"></i>Cambio de Estatus</span>
+              <span class="badge ${estilo.badge}"><i class="bi ${estilo.icono} me-1"></i>${estilo.titulo}</span>
               <span class="text-muted fs-8">${c.Fecha_Hora}</span>
             </div>
-            <div class="fw-semibold text-dark fs-7 mt-1">${textoLimpio}</div>
-            <div class="text-muted fs-8 mt-1"><i class="bi bi-person me-1"></i>Modificado por: <strong>${c.Usuario}</strong></div>
-          </div>
-        `;
-      } else if (esEventoRecordatorio) {
-        const textoLimpio = String(c.Comentario).replace('[EVENTO_RECORDATORIO]', '').trim();
-        item.innerHTML = `
-          <div class="timeline-body p-2 border-start border-4 border-info bg-light rounded-end">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <span class="badge bg-info text-dark"><i class="bi bi-bell-fill me-1"></i>Recordatorio Enviado</span>
-              <span class="text-muted fs-8">${c.Fecha_Hora}</span>
-            </div>
-            <div class="fw-semibold text-dark fs-7 mt-1">${textoLimpio}</div>
-            <div class="text-muted fs-8 mt-1"><i class="bi bi-person me-1"></i>Enviado por: <strong>${c.Usuario}</strong></div>
+            <div class="fw-semibold text-dark fs-7 mt-1" style="white-space: pre-wrap;">${texto}</div>
+            <div class="text-muted fs-8 mt-1"><i class="bi bi-person me-1"></i>${estilo.autor}: <strong>${c.Usuario}</strong></div>
           </div>
         `;
       } else {
-        item.innerHTML = `
+        item.innerHTML = html`
           <div class="timeline-body">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <span class="fw-bold small text-primary">${c.Usuario}</span>
               <span class="text-muted fs-8">${c.Fecha_Hora}</span>
             </div>
-            <div class="text-dark fs-7">${c.Comentario}</div>
+            <div class="text-dark fs-7" style="white-space: pre-wrap;">${texto}</div>
           </div>
         `;
       }
@@ -2096,11 +2272,11 @@
     usuarios.forEach(u => {
       const tr = document.createElement('tr');
       const esActivo = String(u.Activo).toUpperCase() === 'SÍ' || String(u.Activo).toUpperCase() === 'SI';
-      const credencial = u.TieneContrasena
+      const credencial = crudo(u.TieneContrasena
         ? '<span class="badge bg-success">Configurada</span>'
-        : '<span class="badge bg-warning text-dark">Pendiente</span>';
+        : '<span class="badge bg-warning text-dark">Pendiente</span>');
 
-      tr.innerHTML = `
+      tr.innerHTML = html`
         <td class="fw-semibold">${u.Correo}</td>
         <td>${u.Nombre}</td>
         <td><span class="badge ${u.Rol === 'Administrador' ? 'bg-danger' : (u.Rol === 'Operador' ? 'bg-primary' : (u.Rol === 'Jefatura' ? 'bg-info text-dark' : 'bg-secondary'))}">${u.Rol}</span></td>
@@ -2109,13 +2285,13 @@
         <td>${credencial}</td>
         <td><span class="badge ${esActivo ? 'bg-success' : 'bg-danger'}">${u.Activo}</span></td>
         <td class="text-end sol-admin-only">
-          <button class="btn btn-outline-primary btn-sm rounded-circle me-1" onclick="abrirModalEditarUsuario('${u.Correo}')" title="Editar">
+          <button class="btn btn-outline-primary btn-sm rounded-circle me-1" onclick="abrirModalEditarUsuario(${js(u.Correo)})" title="Editar">
             <i class="bi bi-pencil"></i>
           </button>
-          <button class="btn btn-outline-secondary btn-sm rounded-circle me-1" onclick="restablecerContrasenaConfirm('${u.Correo}')" title="Restablecer contraseña">
+          <button class="btn btn-outline-secondary btn-sm rounded-circle me-1" onclick="restablecerContrasenaConfirm(${js(u.Correo)})" title="Restablecer contraseña">
             <i class="bi bi-key"></i>
           </button>
-          <button class="btn btn-outline-danger btn-sm rounded-circle" onclick="eliminarUsuarioConfirm('${u.Correo}')" title="Eliminar">
+          <button class="btn btn-outline-danger btn-sm rounded-circle" onclick="eliminarUsuarioConfirm(${js(u.Correo)})" title="Eliminar">
             <i class="bi bi-trash"></i>
           </button>
         </td>
@@ -2209,7 +2385,7 @@
     document.getElementById('usuario-jefatura').value = u.Jefatura_Departamento || '';
     document.getElementById('usuario-activo').value = u.Activo;
 
-    document.getElementById('modalUsuarioTitle').innerHTML = `<i class="bi bi-pencil-square me-2"></i>Editar Usuario`;
+    document.getElementById('modalUsuarioTitle').innerHTML = html`<i class="bi bi-pencil-square me-2"></i>Editar Usuario`;
     const modal = new bootstrap.Modal(document.getElementById('modalUsuario'));
     modal.show();
   }
@@ -2302,12 +2478,12 @@
 
     itemsTotal.forEach(item => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `
+      tr.innerHTML = html`
         <td><span class="badge bg-light text-dark border">${item.tipo}</span></td>
         <td class="fw-medium">${item.valor}</td>
         <td class="small text-muted">${item.padre}</td>
         <td class="text-end">
-          <button class="btn btn-outline-danger btn-sm rounded-circle" onclick="eliminarCatalogoItemModal('${item.tipo}', '${item.valor}')" title="Eliminar">
+          <button class="btn btn-outline-danger btn-sm rounded-circle" onclick="eliminarCatalogoItemModal(${js(item.tipo)}, ${js(item.valor)})" title="Eliminar">
             <i class="bi bi-trash"></i>
           </button>
         </td>

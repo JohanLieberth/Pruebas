@@ -54,6 +54,21 @@
             <div class="col-6 col-sm-4">
               <label class="text-muted small fw-semibold text-uppercase d-block">Fecha Límite</label>
               <span id="det-acuerdo-fecha-limite" class="fw-medium text-danger">-</span>
+              <div id="det-acuerdo-fecha-original" class="text-muted fs-8 d-none"></div>
+            </div>
+            <div class="col-6 col-sm-4">
+              <label class="text-muted small fw-semibold text-uppercase d-block">Fecha de Inicio</label>
+              <span id="det-acuerdo-fecha-inicio" class="fw-medium">-</span>
+            </div>
+            <div class="col-12 col-sm-4">
+              <label class="text-muted small fw-semibold text-uppercase d-block">Cierre</label>
+              <span id="det-acuerdo-cierre" class="fw-medium">-</span>
+            </div>
+            <div class="col-12">
+              <label class="text-muted small fw-semibold text-uppercase d-block mb-1">Avance</label>
+              <div class="progress" style="height: 18px;" role="progressbar" aria-label="Avance del acuerdo" id="det-acuerdo-avance-barra-contenedor" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" id="det-acuerdo-avance-barra" style="width: 0%">0%</div>
+              </div>
             </div>
           </div>
 
@@ -153,10 +168,23 @@
       <form id="form-estatus-acuerdo" onsubmit="event.preventDefault(); guardarCambioEstatusModal();">
         <div class="modal-body">
           <input type="hidden" id="modal-estatus-id-acuerdo">
+          <input type="hidden" id="modal-estatus-version" value="">
+
+          <div class="row g-3 mb-3">
+            <div class="col-12 col-sm-7">
+              <label for="modal-estatus-select" class="form-label fw-semibold">Estatus del Acuerdo *</label>
+              <select class="form-select" id="modal-estatus-select" required onchange="actualizarAyudaMotivo('modal-estatus-select', 'modal-estatus-motivo', 'modal-estatus-motivo-ayuda');"></select>
+            </div>
+            <div class="col-12 col-sm-5">
+              <label for="modal-estatus-avance" class="form-label fw-semibold">Avance (%)</label>
+              <input type="number" class="form-control" id="modal-estatus-avance" min="0" max="100" step="5" value="0">
+            </div>
+          </div>
 
           <div class="mb-3">
-            <label for="modal-estatus-select" class="form-label fw-semibold">Estatus del Acuerdo *</label>
-            <select class="form-select" id="modal-estatus-select" required></select>
+            <label for="modal-estatus-motivo" class="form-label fw-semibold">Comentario / motivo</label>
+            <textarea class="form-control" id="modal-estatus-motivo" rows="2" maxlength="5000" placeholder="Obligatorio al marcar como Cumplido o Cancelado."></textarea>
+            <div class="form-text" id="modal-estatus-motivo-ayuda"></div>
           </div>
 
           <!-- Asignación de Subdirecciones (Operador) -->

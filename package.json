@@ -1,0 +1,11 @@
+{
+  "name": "sistema-acuerdos-direccion",
+  "private": true,
+  "description": "Pruebas locales del Sistema de Acuerdos de Dirección (Google Apps Script).",
+  "scripts": {
+    "test": "node --test tests/backend.test.js tests/cliente.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}
