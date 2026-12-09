@@ -59,7 +59,8 @@ Si el código nuevo queda publicado antes de migrar, la app sigue funcionando: l
 ### Archivos del backend
 - `Code.gs`: núcleo, autenticación, acuerdos, minutas, usuarios, catálogos y KPIs.
 - `Repositorio.gs`: acceso a hojas con caché por ejecución (`tabla_`).
-- `Planner.gs`: planes, columnas, miembros, asignaciones y migración.
+- `Planner.gs`: planes, columnas, miembros, asignaciones, tablero, Mis tareas y migración.
+- `JavaScriptPlanner.html` + `Planes.html`, `Tablero.html`, `MisTareas.html`: interfaz del Planner (SortableJS con SRI para arrastrar y soltar).
 
 Las columnas nuevas se agregan automáticamente al final de las hojas existentes (al ejecutar `setup()` o al primer uso); no se pierden datos.
 
@@ -80,6 +81,14 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - **Control de versión:** si otra persona modificó el acuerdo mientras se editaba, el guardado se rechaza y se pide recargar.
 - Los responsables pueden registrarse por correo o por nombre; los nombres se resuelven a correo con Usuarios, asistentes predeterminados y listas de asistencia.
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
+
+### Navegación (Fase 2)
+**Mis tareas · Planes · Minutas · Gráficos** (+ Usuarios y Catálogos para el Administrador). Operador y Jefatura inician en *Mis tareas*; Administrador y Lector, en *Planes*. Desde *Planes* se accede a "Todos los acuerdos" y (Administrador) a "Proyectos".
+
+- **Planes:** tarjetas con % de tareas cumplidas y vencidas. Administrador y Operador crean planes (el Administrador puede vincular el plan a un proyecto nuevo para registrar minutas); el Propietario edita y archiva.
+- **Tablero:** columnas con tarjetas (título, avance, fecha —en rojo si está vencida—, iniciales de asignados y estatus). Administrador y Operador **arrastran tarjetas** entre columnas, **agregan tareas** en una columna y **asignan personas**; el Propietario agrega, renombra, reordena (arrastrando el encabezado) y elimina columnas. La Jefatura y el Lector sólo consultan (la Jefatura cambia estatus y avance desde el detalle). Si otra persona movió la tarjeta mientras tanto, se avisa y el tablero se recarga.
+- **Mis tareas:** tareas abiertas asignadas a usted agrupadas en Vencidas, Hoy, Esta semana, Después y Sin fecha; la Jefatura ve además "De mi área".
+- Asignar personas no envía correo; queda registrado en el historial de la tarea.
 
 ### Planes (Fase 1)
 - Cada proyecto tiene su plan; los acuerdos nuevos se ubican solos en el plan de su proyecto (o en "Acuerdos sin proyecto", un plan del sistema que no se puede archivar y cuyo nombre está reservado) y en la columna según su origen.
