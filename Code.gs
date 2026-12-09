@@ -68,7 +68,16 @@ const HOJAS = {
   CATALOGOS: 'Catálogos',
   LOG_NOTIFICACIONES: 'Log_Notificaciones',
   COMENTARIOS_SEGUIMIENTO: 'Comentarios_Seguimiento',
-  USUARIOS: 'Usuarios'
+  USUARIOS: 'Usuarios',
+  // Planner
+  PLANES: 'Planes',
+  COLUMNAS: 'Columnas',
+  MIEMBROS_PLAN: 'Miembros_Plan',
+  ASIGNACIONES: 'Asignaciones',
+  CHECKLIST: 'Checklist',
+  ETIQUETAS: 'Etiquetas',
+  ETIQUETAS_TAREA: 'Etiquetas_Tarea',
+  ADJUNTOS: 'Adjuntos'
 };
 
 const ENCABEZADOS = {
@@ -77,12 +86,31 @@ const ENCABEZADOS = {
   [HOJAS.MINUTAS]: ['Folio', 'ID_Proyecto', 'Etapa', 'Nombre_Reunión', 'Fecha', 'Lugar', 'Objetivos', 'Creado_Por', 'Fecha_Creación'],
   [HOJAS.ASISTENCIA]: ['ID_Asistencia', 'Folio_Minuta', 'Nombre', 'Dependencia_Area', 'Cargo', 'Correo Electrónico', 'Asistencia'],
   [HOJAS.ORDEN_DEL_DIA]: ['ID_Punto', 'Folio_Minuta', 'Número_Punto', 'Descripción_Punto'],
-  [HOJAS.ACUERDOS]: ['ID_Acuerdo', 'Folio_Minuta', 'Tipo', 'Descripción_Acuerdo', 'Prioridad', 'Solicitantes', 'Responsables', 'Fecha_Límite', 'Subdirección_Asignada', 'Estatus', 'Origen', 'Creado_Por', 'Fecha_Creación', 'Fecha_Modificación', 'ID_Proyecto', 'Jefaturas_Asignadas', 'Fecha_Inicio', 'Avance', 'Fecha_Límite_Original', 'Fecha_Cierre', 'Cerrado_Por', 'Último_Recordatorio'],
+  [HOJAS.ACUERDOS]: ['ID_Acuerdo', 'Folio_Minuta', 'Tipo', 'Descripción_Acuerdo', 'Prioridad', 'Solicitantes', 'Responsables', 'Fecha_Límite', 'Subdirección_Asignada', 'Estatus', 'Origen', 'Creado_Por', 'Fecha_Creación', 'Fecha_Modificación', 'ID_Proyecto', 'Jefaturas_Asignadas', 'Fecha_Inicio', 'Avance', 'Fecha_Límite_Original', 'Fecha_Cierre', 'Cerrado_Por', 'Último_Recordatorio', 'ID_Plan', 'ID_Columna', 'Orden_Columna', 'Título'],
   [HOJAS.CATALOGOS]: ['Tipo', 'Valor', 'Padre'],
   [HOJAS.LOG_NOTIFICACIONES]: ['ID_Log', 'ID_Acuerdo', 'Correo_Destino', 'Asunto', 'Fecha_Envío', 'Estatus_Envío'],
   [HOJAS.COMENTARIOS_SEGUIMIENTO]: ['ID_Comentario', 'ID_Acuerdo', 'Usuario', 'Fecha_Hora', 'Comentario', 'Tipo'],
-  [HOJAS.USUARIOS]: ['Correo', 'Nombre', 'Rol', 'Subdirección', 'Activo', 'Jefatura_Departamento', 'Contrasena_Hash', 'Contrasena_Actualizada']
+  [HOJAS.USUARIOS]: ['Correo', 'Nombre', 'Rol', 'Subdirección', 'Activo', 'Jefatura_Departamento', 'Contrasena_Hash', 'Contrasena_Actualizada'],
+  [HOJAS.PLANES]: ['ID_Plan', 'Nombre', 'Descripción', 'Color', 'Origen', 'ID_Proyecto', 'Estatus', 'Creado_Por', 'Fecha_Creación'],
+  [HOJAS.COLUMNAS]: ['ID_Columna', 'ID_Plan', 'Nombre', 'Orden'],
+  [HOJAS.MIEMBROS_PLAN]: ['ID_Plan', 'Tipo', 'Valor', 'Rol_Plan'],
+  [HOJAS.ASIGNACIONES]: ['ID_Acuerdo', 'Correo', 'Fecha_Asignación', 'Asignado_Por'],
+  [HOJAS.CHECKLIST]: ['ID_Item', 'ID_Acuerdo', 'Texto', 'Completado', 'Orden', 'Completado_Por', 'Fecha_Completado'],
+  [HOJAS.ETIQUETAS]: ['ID_Etiqueta', 'ID_Plan', 'Nombre', 'Color'],
+  [HOJAS.ETIQUETAS_TAREA]: ['ID_Acuerdo', 'ID_Etiqueta'],
+  [HOJAS.ADJUNTOS]: ['ID_Adjunto', 'ID_Acuerdo', 'Nombre', 'ID_Archivo_Drive', 'Tamaño', 'Subido_Por', 'Fecha']
 };
+
+// --- Planner ---
+const PALETA_COLORES = ['#2b4c7e', '#198754', '#0d6efd', '#6f42c1', '#d63384', '#fd7e14', '#ffc107', '#20c997'];
+const COLUMNA_MINUTA = 'Acuerdos de minuta';
+const COLUMNA_INDIVIDUAL = 'Acuerdos individuales';
+const COLUMNA_LIBRE = 'Tareas pendientes';
+const PLAN_SIN_PROYECTO = 'Acuerdos sin proyecto';
+const ROLES_PLAN = { PROPIETARIO: 'Propietario', MIEMBRO: 'Miembro', LECTOR: 'Lector' };
+const ORDEN_PASO = 1000;
+const TITULO_MAX = 120;
+const NOMBRE_MAX = 100;
 
 const ROLES = {
   ADMINISTRADOR: 'Administrador',
