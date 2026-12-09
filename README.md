@@ -24,6 +24,14 @@ Aplicación Web desarrollada en Google Apps Script (V8 runtime + HTMLService) co
 7. **(Opcional) Recordatorios automáticos:** ejecute `activarRecordatoriosAutomaticos()` (diario a las 8:00 h). Para apagarlos: `desactivarRecordatoriosAutomaticos()`.
 8. **Publicación como Web App:** *Desplegar → Nuevo despliegue → Aplicación web*, **Ejecutar como:** `Yo`. Para **Quién tiene acceso** se recomienda `Cualquier usuario del dominio` si la institución usa Google Workspace; `Cualquier usuario` sólo si es indispensable.
 
+### Actualizar una instalación existente (Fase 1 del Planner)
+1. Haga una **copia del libro de Sheets** y pruebe primero ahí `migrarAPlanner()` (revise el tiempo de ejecución y la lista `sinResolver`).
+2. Copie el código nuevo al proyecto de Apps Script.
+3. Ejecute `migrarAPlanner()` desde el editor, de preferencia fuera del horario laboral (mientras corre, otros usuarios pueden recibir "intente de nuevo").
+4. Cree la nueva versión del despliegue de la Web App.
+
+Si el código nuevo queda publicado antes de migrar, la app sigue funcionando: las hojas nuevas se crean solas al primer uso y los acuerdos existentes se ubican en planes cuando se ejecute la migración.
+
 > `setup()`, `ingresoInicialAdministrador()`, `migrarAPlanner()`, `activarRecordatoriosAutomaticos()`, `desactivarRecordatoriosAutomaticos()` y `procesarRecordatorios()` son públicas para que el editor y los activadores puedan ejecutarlas, pero verifican que las ejecute la **cuenta propietaria** (o un activador real del proyecto). Desde la Web App fallan.
 
 ---
@@ -74,7 +82,7 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
 
 ### Planes (Fase 1)
-- Cada proyecto tiene su plan; los acuerdos nuevos se ubican solos en el plan de su proyecto (o en "Acuerdos sin proyecto") y en la columna según su origen.
+- Cada proyecto tiene su plan; los acuerdos nuevos se ubican solos en el plan de su proyecto (o en "Acuerdos sin proyecto", un plan del sistema que no se puede archivar y cuyo nombre está reservado) y en la columna según su origen.
 - Pueden crear planes el **Administrador** y el **Operador** (queda como Propietario y su subdirección como Miembro). El Propietario administra el plan, sus columnas y sus miembros.
 - **Pertenecer a un plan no da acceso a más tareas**: dentro de un plan cada persona ve sólo las tareas que ya podía ver o en las que está asignada.
 - Una columna sólo se elimina si no tiene ninguna tarea (aunque sean tareas que su dueño no ve) y un plan conserva al menos una columna. Los planes se archivan, no se borran.

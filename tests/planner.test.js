@@ -398,3 +398,60 @@ test('Operador no propietario no administra columnas', () => {
   assert.throws(() => sim.llamar('eliminarColumna', [c], tokens.operadorA), /sin acceso/);
   assert.throws(() => sim.llamar('renombrarColumna', ['COL-NO-EXISTE', 'X'], tokens.operadorA), /sin acceso/);
 });
+
+// ---------------------------------------------------------------
+// Revisión final: correcciones
+// ---------------------------------------------------------------
+test('la app sigue funcionando si el código nuevo se publica antes de migrar (sin hojas nuevas)', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com' });
+  // Simula una base previa: no existen las hojas del planner.
+  for (const h of ['Planes', 'Columnas', 'Miembros_Plan', 'Asignaciones', 'Checklist', 'Etiquetas', 'Etiquetas_Tarea', 'Adjuntos']) delete sim.hojas[h];
+  assert.ok(Array.isArray(Array.from(sim.llamar('listarAcuerdos', [], tokens.operadorA))));
+  assert.ok(sim.llamar('listarAcuerdos', [], tokens.operadorB).some(a => a.ID_Acuerdo === id));
+  assert.ok(sim.llamar('crearAcuerdo', [{ descripcionAcuerdo: 'x', prioridad: 'Media', responsables: 'op.a@ejemplo.com' }], tokens.operadorA).success);
+  assert.ok(sim.llamar('crearProyecto', [{ nombreProyecto: 'P' }], tokens.admin).success);
+  assert.ok(sim.llamar('obtenerKPIsDashboard', [], tokens.operadorA));
+});
+
+test('visibilidad con muchas asignaciones no recorre la hoja por cada acuerdo', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const acu = sim.hoja('Acuerdos');
+  const enc = acu.datos[0];
+  const asig = sim.hoja('Asignaciones');
+  for (let i = 0; i < 3000; i++) {
+    const fila = enc.map(() => '');
+    fila[enc.indexOf('ID_Acuerdo')] = 'ACU-P-' + i;
+    fila[enc.indexOf('Descripción_Acuerdo')] = 'Tarea ' + i;
+    fila[enc.indexOf('Estatus')] = 'Pendiente';
+    fila[enc.indexOf('Subdirección_Asignada')] = 'Subdirección de Servicios Internos';
+    fila[enc.indexOf('Responsables')] = 'Fulano ' + i;
+    acu.datos.push(fila);
+    asig.datos.push(['ACU-P-' + i, 'otro' + i + '@ejemplo.com', '', '']);
+    if (i % 2) asig.datos.push(['ACU-P-' + i, 'otro.mas' + i + '@ejemplo.com', '', '']);
+  }
+  asig.datos.push(['ACU-P-7', 'op.a@ejemplo.com', '', '']);
+  const t0 = Date.now();
+  const r = sim.llamar('listarAcuerdos', [], tokens.operadorA);
+  const ms = Date.now() - t0;
+  assert.deepEqual(Array.from(r, a => a.ID_Acuerdo), ['ACU-P-7']);
+  assert.ok(ms < 600, 'listarAcuerdos tardó ' + ms + ' ms');
+});
+
+test('el plan "Acuerdos sin proyecto" del sistema no se puede suplantar, duplicar ni archivar', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  // Suplantación: un Operador no puede crear un plan con el nombre reservado.
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: 'Acuerdos sin proyecto' }], tokens.operadorA), /reservado/);
+  // Aunque exista un plan libre con ese nombre (p. ej. creado a mano), no se usa.
+  const hojaPlanes = sim.hoja('Planes');
+  hojaPlanes.appendRow(['PLN-FALSO', 'Acuerdos sin proyecto', '', '#2b4c7e', 'Libre', '', 'Activo', 'op.a@ejemplo.com', '']);
+  const id1 = crearAcuerdoAdmin(sim, tokens);
+  const a1 = sim.llamar('obtenerAcuerdo', [id1], tokens.admin).acuerdo;
+  assert.notEqual(a1.ID_Plan, 'PLN-FALSO');
+  // Renombrarlo no genera un duplicado.
+  sim.llamar('actualizarPlan', [a1.ID_Plan, { nombre: 'Pendientes generales' }], tokens.admin);
+  const id2 = crearAcuerdoAdmin(sim, tokens);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id2], tokens.admin).acuerdo.ID_Plan, a1.ID_Plan);
+  // No se puede archivar.
+  assert.throws(() => sim.llamar('archivarPlan', [a1.ID_Plan, true], tokens.admin), /no puede archivarse/);
+});

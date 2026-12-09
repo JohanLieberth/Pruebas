@@ -24,7 +24,7 @@ function tabla_(nombreHoja) {
   if (CACHE_TABLAS[nombreHoja]) return CACHE_TABLAS[nombreHoja].api;
 
   const hoja = obtenerHoja_(getSpreadsheet_(), nombreHoja);
-  const entrada = { sheet: hoja.sheet, headers: hoja.headers, filas: null };
+  const entrada = { sheet: hoja.sheet, headers: hoja.headers, filas: null, indices: {} };
 
   const leer = function () {
     if (entrada.filas) return entrada.filas;
@@ -57,7 +57,19 @@ function tabla_(nombreHoja) {
     },
     filtrarPor: function (campo, valor) {
       const objetivo = String(valor === undefined || valor === null ? '' : valor).trim();
-      return leer().filter(function (f) { return String(f[campo]).trim() === objetivo; });
+      return (api.indice(campo)[objetivo] || []).slice();
+    },
+    /** Índice {valor → filas} por campo, construido una vez por ejecución. */
+    indice: function (campo) {
+      const filas = leer();
+      if (entrada.indices[campo] && entrada.indices[campo].filas === filas) return entrada.indices[campo].mapa;
+      const mapa = {};
+      filas.forEach(function (f) {
+        const clave = String(f[campo]).trim();
+        (mapa[clave] = mapa[clave] || []).push(f);
+      });
+      entrada.indices[campo] = { filas: filas, mapa: mapa };
+      return mapa;
     },
     agregar: function (obj) {
       entrada.sheet.appendRow(construirFila_(entrada.headers, obj || {}));

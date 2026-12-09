@@ -98,14 +98,17 @@ function asegurarPlanParaProyecto_(idProyecto, creadoPor) {
   });
 }
 
-/** Plan "Acuerdos sin proyecto" (lo crea si no existe). */
+/**
+ * Plan del sistema para acuerdos sin proyecto (lo crea si no existe). Se
+ * identifica por Origen = 'Sistema', que ningún usuario puede crear, y no
+ * por su nombre: así no se suplanta ni se duplica si se renombra.
+ */
 function asegurarPlanSinProyecto_() {
-  const existente = tabla_(HOJAS.PLANES).filtrarPor('Nombre', PLAN_SIN_PROYECTO)
-    .find(function (p) { return String(p.Origen).trim() === 'Libre'; });
+  const existente = tabla_(HOJAS.PLANES).filtrarPor('Origen', ORIGEN_SISTEMA)[0];
   if (existente) return existente;
   return crearPlanInterno_({
     nombre: PLAN_SIN_PROYECTO,
-    origen: 'Libre',
+    origen: ORIGEN_SISTEMA,
     creadoPor: '',
     columnas: [COLUMNA_MINUTA, COLUMNA_INDIVIDUAL],
     miembros: []
@@ -435,6 +438,9 @@ function crearPlan_(data) {
   }
   const datos = data || {};
   const nombre = validarNombre_(datos.nombre, 'del plan');
+  if (nombre.toLowerCase() === PLAN_SIN_PROYECTO.toLowerCase()) {
+    throw new Error('"' + PLAN_SIN_PROYECTO + '" es un nombre reservado del sistema.');
+  }
   const color = validarColor_(datos.color);
   const descripcion = String(datos.descripcion || '').trim();
 
@@ -480,6 +486,9 @@ function archivarPlan_(idPlan, archivar) {
   const sesion = validarSesion_();
   return conBloqueo_(function () {
     const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    if (archivar && String(plan.Origen).trim() === ORIGEN_SISTEMA) {
+      throw new Error('El plan del sistema no puede archivarse: ahí llegan los acuerdos sin proyecto.');
+    }
     tabla_(HOJAS.PLANES).actualizar(plan._fila, { 'Estatus': archivar ? 'Archivado' : 'Activo' });
     return { success: true, message: archivar ? 'Plan archivado.' : 'Plan reactivado.' };
   }, 10000);

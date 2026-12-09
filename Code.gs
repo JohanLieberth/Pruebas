@@ -107,6 +107,7 @@ const COLUMNA_MINUTA = 'Acuerdos de minuta';
 const COLUMNA_INDIVIDUAL = 'Acuerdos individuales';
 const COLUMNA_LIBRE = 'Tareas pendientes';
 const PLAN_SIN_PROYECTO = 'Acuerdos sin proyecto';
+const ORIGEN_SISTEMA = 'Sistema'; // plan del sistema para acuerdos sin proyecto
 const ROLES_PLAN = { PROPIETARIO: 'Propietario', MIEMBRO: 'Miembro', LECTOR: 'Lector' };
 const ORDEN_PASO = 1000;
 const TITULO_MAX = 120;
@@ -401,7 +402,15 @@ function obtenerHoja_(ss, nombreHoja) {
   // Quien pide la hoja por aquí suele ir a escribir: la caché de lectura
   // de Repositorio.gs para esa hoja deja de ser confiable.
   if (typeof invalidarTabla_ === 'function') invalidarTabla_(nombreHoja);
-  const sheet = ss.getSheetByName(nombreHoja);
+  let sheet = ss.getSheetByName(nombreHoja);
+  // Una hoja del esquema que aún no existe (p. ej. código nuevo publicado
+  // antes de ejecutar setup()/migrarAPlanner()) se crea con sus encabezados.
+  if (!sheet && ENCABEZADOS[nombreHoja] && ENCABEZADOS[nombreHoja].length) {
+    sheet = ss.insertSheet(nombreHoja);
+    const enc = ENCABEZADOS[nombreHoja];
+    sheet.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold').setBackground('#E0E0E0');
+    sheet.setFrozenRows(1);
+  }
   if (!sheet) throw new Error('La hoja "' + nombreHoja + '" no existe. Ejecute setup() desde el editor.');
   const headers = asegurarColumnas_(sheet, ENCABEZADOS[nombreHoja] || []);
   return { sheet: sheet, headers: headers };
@@ -519,7 +528,7 @@ function generarRandomStr_(len) {
 }
 
 function generarIDUnico_(nombreHoja, prefijo, numColumna = 1) {
-  const sheet = getSpreadsheet_().getSheetByName(nombreHoja);
+  const sheet = ENCABEZADOS[nombreHoja] ? obtenerHoja_(getSpreadsheet_(), nombreHoja).sheet : getSpreadsheet_().getSheetByName(nombreHoja);
   const data = sheet.getLastRow() > 1 ? sheet.getRange(2, numColumna, sheet.getLastRow() - 1, 1).getValues() : [];
   const idsExistentes = new Set(data.map(r => String(r[0])));
 
@@ -1255,16 +1264,16 @@ function esAcuerdoVisible_(a, sesion) {
   if (sesion.rol === ROLES.ADMINISTRADOR) return true;
   const email = normalizarCorreo_(sesion.email);
   const creadorMatch = normalizarCorreo_(a.Creado_Por) === email;
-  const respMatch = correosDeLista_(a.Responsables).indexOf(email) !== -1 ||
-    asignadosDe_(a.ID_Acuerdo).indexOf(email) !== -1;
+  const respMatch = correosDeLista_(a.Responsables).indexOf(email) !== -1;
+  const asignado = function () { return asignadosDe_(a.ID_Acuerdo).indexOf(email) !== -1; };
 
   if (sesion.rol === ROLES.JEFATURA) {
     const jefMatch = sesion.jefaturaDepartamento ? esInvolucradoMultiVal_(a.Jefaturas_Asignadas, sesion.jefaturaDepartamento) : false;
-    return jefMatch || respMatch || creadorMatch;
+    return jefMatch || respMatch || creadorMatch || asignado();
   }
   const subMatch = esInvolucradoMultiVal_(a.Subdirección_Asignada, sesion.subdireccion);
   const solMatch = correosDeLista_(a.Solicitantes).indexOf(email) !== -1;
-  return subMatch || creadorMatch || respMatch || solMatch;
+  return subMatch || creadorMatch || respMatch || solMatch || asignado();
 }
 
 /** Normaliza un acuerdo para el cliente: fechas sin hora, avance numérico y versión. */
