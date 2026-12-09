@@ -324,3 +324,77 @@ test('las acciones nuevas no se pueden llamar sin sesión', () => {
     assert.throws(() => sim.llamar(accion, [], null), /Sesión no válida/, accion);
   }
 });
+
+// ---------------------------------------------------------------
+// Tarea 7: columnas
+// ---------------------------------------------------------------
+const nombresColumnas = (sim, token, idPlan) => Array.from(sim.llamar('obtenerPlan', [idPlan], token).columnas, c => c.Nombre);
+
+test('propietario crea, renombra y reordena columnas', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.operadorA);
+  const c2 = sim.llamar('crearColumna', [idPlan, 'En revisión'], tokens.operadorA).idColumna;
+  const c3 = sim.llamar('crearColumna', [idPlan, 'Hecho'], tokens.operadorA).idColumna;
+  assert.deepEqual(nombresColumnas(sim, tokens.operadorA, idPlan), ['Tareas pendientes', 'En revisión', 'Hecho']);
+  sim.llamar('renombrarColumna', [c2, 'Revisión Dirección'], tokens.operadorA);
+  const c1 = sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).columnas[0].ID_Columna;
+  sim.llamar('reordenarColumnas', [idPlan, [c3, c1, c2]], tokens.operadorA);
+  assert.deepEqual(nombresColumnas(sim, tokens.operadorA, idPlan), ['Hecho', 'Tareas pendientes', 'Revisión Dirección']);
+});
+
+test('nombre de columna duplicado (ignorando mayúsculas), vacío o > 100 se rechaza; "=" se guarda como texto', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.admin);
+  assert.throws(() => sim.llamar('crearColumna', [idPlan, 'TAREAS PENDIENTES'], tokens.admin), /Ya existe/);
+  assert.throws(() => sim.llamar('crearColumna', [idPlan, ''], tokens.admin), /obligatorio/);
+  assert.throws(() => sim.llamar('crearColumna', [idPlan, 'x'.repeat(101)], tokens.admin), /100 caracteres/);
+  const c = sim.llamar('crearColumna', [idPlan, '=HOY()'], tokens.admin).idColumna;
+  assert.equal(sim.formulasInyectadas.length, 0);
+  assert.throws(() => sim.llamar('renombrarColumna', [c, 'tareas pendientes'], tokens.admin), /Ya existe/);
+});
+
+test('reordenar con lista incompleta, repetida o con columna de otro plan se rechaza y no cambia el orden', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.admin);
+  const otro = sim.llamar('crearPlan', [{ nombre: 'Q' }], tokens.admin).idPlan;
+  const c2 = sim.llamar('crearColumna', [idPlan, 'B'], tokens.admin).idColumna;
+  const c1 = sim.llamar('obtenerPlan', [idPlan], tokens.admin).columnas[0].ID_Columna;
+  const ajena = sim.llamar('obtenerPlan', [otro], tokens.admin).columnas[0].ID_Columna;
+  const antes = nombresColumnas(sim, tokens.admin, idPlan);
+  assert.throws(() => sim.llamar('reordenarColumnas', [idPlan, [c2]], tokens.admin), /todas las columnas/);
+  assert.throws(() => sim.llamar('reordenarColumnas', [idPlan, [c2, c2]], tokens.admin), /todas las columnas/);
+  assert.throws(() => sim.llamar('reordenarColumnas', [idPlan, [c2, ajena]], tokens.admin), /todas las columnas/);
+  assert.throws(() => sim.llamar('reordenarColumnas', [idPlan, [c2, c1, ajena]], tokens.admin), /todas las columnas/);
+  assert.deepEqual(nombresColumnas(sim, tokens.admin, idPlan), antes);
+});
+
+test('no se elimina una columna con tareas, aunque el propietario no las vea', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.operadorA);
+  const col = sim.llamar('crearColumna', [idPlan, 'Con tareas'], tokens.operadorA).idColumna;
+  const ajena = crearAcuerdoAdmin(sim, tokens); // de Servicios Internos: A no la ve
+  moverEnHoja(sim, ajena, idPlan, col);
+  assert.equal(sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).tareas.length, 0);
+  assert.throws(() => sim.llamar('eliminarColumna', [col], tokens.operadorA), /tiene tareas/);
+  const vacia = sim.llamar('crearColumna', [idPlan, 'Vacía'], tokens.operadorA).idColumna;
+  assert.equal(sim.llamar('eliminarColumna', [vacia], tokens.operadorA).success, true);
+  assert.ok(!nombresColumnas(sim, tokens.operadorA, idPlan).includes('Vacía'));
+});
+
+test('no se elimina la última columna', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.admin);
+  const unica = sim.llamar('obtenerPlan', [idPlan], tokens.admin).columnas[0].ID_Columna;
+  assert.throws(() => sim.llamar('eliminarColumna', [unica], tokens.admin), /al menos una columna/);
+});
+
+test('Operador no propietario no administra columnas', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'De B' }], tokens.operadorB);
+  const c = sim.llamar('obtenerPlan', [idPlan], tokens.operadorB).columnas[0].ID_Columna;
+  assert.throws(() => sim.llamar('crearColumna', [idPlan, 'X'], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('renombrarColumna', [c, 'X'], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('reordenarColumnas', [idPlan, [c]], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('eliminarColumna', [c], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('renombrarColumna', ['COL-NO-EXISTE', 'X'], tokens.operadorA), /sin acceso/);
+});

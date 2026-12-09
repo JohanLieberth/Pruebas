@@ -635,7 +635,11 @@ function obtenerAccionesCliente_() {
       crearPlan: crearPlan_,
       actualizarPlan: actualizarPlan_,
       archivarPlan: archivarPlan_,
-      actualizarMiembrosPlan: actualizarMiembrosPlan_
+      actualizarMiembrosPlan: actualizarMiembrosPlan_,
+      crearColumna: crearColumna_,
+      renombrarColumna: renombrarColumna_,
+      reordenarColumnas: reordenarColumnas_,
+      eliminarColumna: eliminarColumna_
     };
   }
   return ACCIONES_CLIENTE_MAP;

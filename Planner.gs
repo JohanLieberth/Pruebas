@@ -525,3 +525,82 @@ function actualizarMiembrosPlan_(idPlan, miembros) {
     return { success: true, message: 'Miembros actualizados.' };
   }, 10000);
 }
+
+// ==========================================
+// ACCIONES DE COLUMNAS (requieren administrar el plan)
+// ==========================================
+
+function columnaAutorizada_(idColumna, sesion) {
+  const col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', idColumna);
+  if (!col) throw new Error('Plan no encontrado o sin acceso.');
+  const plan = obtenerPlanAutorizado_(col.ID_Plan, sesion, true);
+  return { columna: col, plan: plan };
+}
+
+function validarNombreColumnaUnico_(idPlan, nombre, idColumnaExcluida) {
+  const n = validarNombre_(nombre, 'de la columna');
+  const repetida = columnasDelPlan_(idPlan).some(function (c) {
+    return c.ID_Columna !== idColumnaExcluida && String(c.Nombre).trim().toLowerCase() === n.toLowerCase();
+  });
+  if (repetida) throw new Error('Ya existe una columna con ese nombre en el plan.');
+  return n;
+}
+
+function crearColumna_(idPlan, nombre) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    const n = validarNombreColumnaUnico_(plan.ID_Plan, nombre, null);
+    const columnas = columnasDelPlan_(plan.ID_Plan);
+    const max = columnas.length ? Number(columnas[columnas.length - 1].Orden) || 0 : 0;
+    const id = crearColumnaInterna_(plan.ID_Plan, n, max + ORDEN_PASO);
+    return { success: true, idColumna: id, message: 'Columna creada.' };
+  }, 10000);
+}
+
+function renombrarColumna_(idColumna, nombre) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const ref = columnaAutorizada_(idColumna, sesion);
+    const n = validarNombreColumnaUnico_(ref.plan.ID_Plan, nombre, ref.columna.ID_Columna);
+    tabla_(HOJAS.COLUMNAS).actualizar(ref.columna._fila, { 'Nombre': n });
+    return { success: true, message: 'Columna renombrada.' };
+  }, 10000);
+}
+
+function reordenarColumnas_(idPlan, idsEnOrden) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    const columnas = columnasDelPlan_(plan.ID_Plan);
+    const ids = Array.isArray(idsEnOrden) ? idsEnOrden.map(function (x) { return String(x).trim(); }) : [];
+    const actuales = columnas.map(function (c) { return String(c.ID_Columna).trim(); });
+    const unicos = ids.filter(function (x, i) { return ids.indexOf(x) === i; });
+    const valido = ids.length === actuales.length && unicos.length === ids.length &&
+      ids.every(function (x) { return actuales.indexOf(x) !== -1; });
+    if (!valido) throw new Error('El nuevo orden debe incluir todas las columnas del plan, sin repetir.');
+
+    const t = tabla_(HOJAS.COLUMNAS);
+    ids.forEach(function (id, i) {
+      const col = columnas.find(function (c) { return String(c.ID_Columna).trim() === id; });
+      t.actualizar(col._fila, { 'Orden': (i + 1) * ORDEN_PASO });
+    });
+    return { success: true, message: 'Columnas reordenadas.' };
+  }, 10000);
+}
+
+function eliminarColumna_(idColumna) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const ref = columnaAutorizada_(idColumna, sesion);
+    // "Vacía" se mide sobre TODAS las tareas de la hoja, no sólo las visibles.
+    if (tabla_(HOJAS.ACUERDOS).filtrarPor('ID_Columna', ref.columna.ID_Columna).length) {
+      throw new Error('La columna tiene tareas; muévalas antes de eliminarla.');
+    }
+    if (columnasDelPlan_(ref.plan.ID_Plan).length <= 1) {
+      throw new Error('El plan debe conservar al menos una columna.');
+    }
+    tabla_(HOJAS.COLUMNAS).eliminarFilas([ref.columna._fila]);
+    return { success: true, message: 'Columna eliminada.' };
+  }, 10000);
+}
