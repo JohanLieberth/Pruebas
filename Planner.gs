@@ -613,3 +613,86 @@ function eliminarColumna_(idColumna) {
     return { success: true, message: 'Columna eliminada.' };
   }, 10000);
 }
+
+// ==========================================
+// TABLERO: MOVER TAREAS
+// ==========================================
+
+function exigirRolEditorTablero_(sesion, accion) {
+  if (sesion.rol !== ROLES.ADMINISTRADOR && sesion.rol !== ROLES.OPERADOR) {
+    throw new Error('No tiene permisos para ' + accion + '.');
+  }
+}
+
+function compararVersion_(fila, versionEsperada) {
+  if (versionEsperada === undefined || versionEsperada === null || String(versionEsperada) === '') return;
+  if (String(fila.Fecha_Modificación || '').trim() !== String(versionEsperada).trim()) {
+    throw new Error('Otra persona modificó este acuerdo mientras usted lo editaba. Recargue e intente de nuevo.');
+  }
+}
+
+/** Renumera una columna (huecos de ORDEN_PASO) conservando el orden actual. */
+function renumerarColumna_(idColumna, idExcluido) {
+  const t = tabla_(HOJAS.ACUERDOS);
+  const filas = t.filtrarPor('ID_Columna', idColumna)
+    .filter(function (a) { return String(a.ID_Acuerdo).trim() !== idExcluido; })
+    .sort(function (a, b) { return (Number(a.Orden_Columna) || 0) - (Number(b.Orden_Columna) || 0); });
+  filas.forEach(function (a, i) {
+    t.actualizar(a._fila, { 'Orden_Columna': (i + 1) * ORDEN_PASO });
+  });
+}
+
+/** Calcula el orden para quedar entre `anterior` y `siguiente` (cualquiera puede faltar). */
+function ordenEntre_(idColumna, idMovido, idAnterior, idSiguiente) {
+  const t = tabla_(HOJAS.ACUERDOS);
+  const enColumna = function (id) {
+    if (!id) return null;
+    const a = t.buscarPor('ID_Acuerdo', id);
+    if (!a || String(a.ID_Columna).trim() !== idColumna || String(a.ID_Acuerdo).trim() === idMovido) {
+      throw new Error('El vecino indicado no está en la columna destino.');
+    }
+    return Number(a.Orden_Columna) || 0;
+  };
+  const a = enColumna(idAnterior);
+  const b = enColumna(idSiguiente);
+  if (a !== null && b !== null) {
+    if (b - a < 2) return null;            // sin hueco: hay que renumerar
+    return Math.floor((a + b) / 2);
+  }
+  if (a !== null) return a + ORDEN_PASO;
+  if (b !== null) return b - ORDEN_PASO / 2 >= 1 ? b - ORDEN_PASO / 2 : null;
+  // Sin vecinos: al final de la columna.
+  let max = 0;
+  t.filtrarPor('ID_Columna', idColumna).forEach(function (x) {
+    if (String(x.ID_Acuerdo).trim() !== idMovido) max = Math.max(max, Number(x.Orden_Columna) || 0);
+  });
+  return max + ORDEN_PASO;
+}
+
+function moverTarea_(idAcuerdo, destino) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'mover tareas');
+  const d = destino || {};
+  return conBloqueo_(function () {
+    const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+    const id = String(tarea.ID_Acuerdo).trim();
+    const col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', d.idColumna);
+    if (!col) throw new Error('Columna no encontrada.');
+    if (String(col.ID_Plan).trim() !== String(tarea.ID_Plan || '').trim()) {
+      throw new Error('La columna destino no pertenece al mismo plan.');
+    }
+    const fila = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    compararVersion_(fila, d.versionEsperada);
+
+    const idCol = String(col.ID_Columna).trim();
+    let orden = ordenEntre_(idCol, id, d.idAnterior, d.idSiguiente);
+    if (orden === null) {
+      renumerarColumna_(idCol, id);
+      orden = ordenEntre_(idCol, id, d.idAnterior, d.idSiguiente);
+    }
+    const version = formatDate_(new Date());
+    const actual = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    tabla_(HOJAS.ACUERDOS).actualizar(actual._fila, { 'ID_Columna': idCol, 'Orden_Columna': orden, 'Fecha_Modificación': version });
+    return { success: true, orden: orden, version: version };
+  }, 10000);
+}

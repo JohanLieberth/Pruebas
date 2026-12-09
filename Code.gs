@@ -648,7 +648,8 @@ function obtenerAccionesCliente_() {
       crearColumna: crearColumna_,
       renombrarColumna: renombrarColumna_,
       reordenarColumnas: reordenarColumnas_,
-      eliminarColumna: eliminarColumna_
+      eliminarColumna: eliminarColumna_,
+      moverTarea: moverTarea_
     };
   }
   return ACCIONES_CLIENTE_MAP;
