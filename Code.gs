@@ -628,7 +628,14 @@ function obtenerAccionesCliente_() {
       restablecerContrasena: restablecerContrasena_,
       generarCredencialesUsuariosExistentes: generarCredencialesUsuariosExistentes_,
       guardarCatalogoItem: guardarCatalogoItem_,
-      eliminarCatalogoItem: eliminarCatalogoItem_
+      eliminarCatalogoItem: eliminarCatalogoItem_,
+      // Planner
+      listarPlanes: listarPlanes_,
+      obtenerPlan: obtenerPlan_,
+      crearPlan: crearPlan_,
+      actualizarPlan: actualizarPlan_,
+      archivarPlan: archivarPlan_,
+      actualizarMiembrosPlan: actualizarMiembrosPlan_
     };
   }
   return ACCIONES_CLIENTE_MAP;

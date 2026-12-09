@@ -305,3 +305,223 @@ function agregarFilasEnLote_(ss, nombreHoja, filas) {
   sheet.getRange(sheet.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas);
   invalidarTabla_(nombreHoja);
 }
+
+// ==========================================
+// PERMISOS DE PLANES
+// ==========================================
+// Ser miembro de un plan permite VER el plan y, si es Propietario,
+// administrarlo. NO amplía las tareas visibles: dentro de un plan cada
+// persona ve sólo lo que esAcuerdoVisible_ le permite (incluye asignaciones).
+
+function limpiarFila_(obj) {
+  const o = Object.assign({}, obj);
+  delete o._fila;
+  return o;
+}
+
+function rolEnPlan_(plan, sesion) {
+  if (sesion.rol === ROLES.ADMINISTRADOR) return 'Administrador';
+  const miembros = tabla_(HOJAS.MIEMBROS_PLAN).filtrarPor('ID_Plan', plan.ID_Plan);
+  const email = normalizarCorreo_(sesion.email);
+  const directo = miembros.find(function (m) { return String(m.Tipo).trim() === 'Usuario' && normalizarCorreo_(m.Valor) === email; });
+  if (directo) return String(directo.Rol_Plan).trim();
+  const porArea = miembros.find(function (m) {
+    return String(m.Tipo).trim() === 'Subdirección' && sesion.subdireccion && String(m.Valor).trim() === String(sesion.subdireccion).trim();
+  });
+  return porArea ? String(porArea.Rol_Plan).trim() : null;
+}
+
+/** Tareas visibles del usuario agrupadas por ID_Plan (una sola pasada). */
+function tareasVisiblesPorPlan_(sesion) {
+  const grupos = {};
+  tabla_(HOJAS.ACUERDOS).filas().forEach(function (a) {
+    const idPlan = String(a.ID_Plan || '').trim();
+    if (!idPlan || !String(a.ID_Acuerdo || '').trim()) return;
+    if (!esAcuerdoVisible_(a, sesion)) return;
+    (grupos[idPlan] = grupos[idPlan] || []).push(a);
+  });
+  return grupos;
+}
+
+function tareasVisiblesDelPlan_(idPlan, sesion) {
+  return (tareasVisiblesPorPlan_(sesion)[idPlan] || []).map(function (a) {
+    const o = limpiarFila_(presentarAcuerdo_(a));
+    o.Asignados = asignadosDe_(a.ID_Acuerdo);
+    return o;
+  });
+}
+
+function puedeVerPlan_(plan, sesion, visiblesPorPlan) {
+  if (rolEnPlan_(plan, sesion) !== null) return true;
+  const grupos = visiblesPorPlan || tareasVisiblesPorPlan_(sesion);
+  return !!(grupos[plan.ID_Plan] && grupos[plan.ID_Plan].length);
+}
+
+function puedeAdministrarPlan_(plan, sesion) {
+  if (sesion.rol === ROLES.ADMINISTRADOR) return true;
+  if (sesion.rol === ROLES.LECTOR) return false;
+  return rolEnPlan_(plan, sesion) === ROLES_PLAN.PROPIETARIO;
+}
+
+/** Devuelve el plan si existe y el usuario puede verlo (o administrarlo). */
+function obtenerPlanAutorizado_(idPlan, sesion, requiereAdministrar) {
+  const plan = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', idPlan);
+  const permitido = plan && (requiereAdministrar ? puedeAdministrarPlan_(plan, sesion) : puedeVerPlan_(plan, sesion));
+  if (!permitido) throw new Error('Plan no encontrado o sin acceso.');
+  return plan;
+}
+
+function validarNombre_(nombre, etiqueta) {
+  const n = String(nombre === undefined || nombre === null ? '' : nombre).trim();
+  if (!n) throw new Error('El nombre ' + etiqueta + ' es obligatorio.');
+  if (n.length > NOMBRE_MAX) throw new Error('El nombre ' + etiqueta + ' excede ' + NOMBRE_MAX + ' caracteres.');
+  return n;
+}
+
+function validarColor_(color) {
+  if (color === undefined || color === null || color === '') return PALETA_COLORES[0];
+  if (PALETA_COLORES.indexOf(String(color)) === -1) throw new Error('Color no válido.');
+  return String(color);
+}
+
+// ==========================================
+// ACCIONES DE PLANES (invocadas vía ejecutarAccion)
+// ==========================================
+
+function listarPlanes_(filtros) {
+  const sesion = validarSesion_();
+  const incluirArchivados = !!(filtros && filtros.incluirArchivados);
+  const grupos = tareasVisiblesPorPlan_(sesion);
+
+  return tabla_(HOJAS.PLANES).filas()
+    .filter(function (p) { return incluirArchivados || String(p.Estatus).trim() !== 'Archivado'; })
+    .filter(function (p) { return puedeVerPlan_(p, sesion, grupos); })
+    .map(function (p) {
+      const tareas = grupos[p.ID_Plan] || [];
+      const abiertas = tareas.filter(function (a) { return ESTATUS_CERRADOS.indexOf(String(a.Estatus).trim()) === -1; });
+      return {
+        ID_Plan: p.ID_Plan, Nombre: p.Nombre, Descripción: p.Descripción, Color: p.Color,
+        Origen: p.Origen, ID_Proyecto: p.ID_Proyecto, Estatus: p.Estatus,
+        rol: rolEnPlan_(p, sesion),
+        totalTareas: tareas.length,
+        cumplidas: tareas.filter(function (a) { return String(a.Estatus).trim() === ESTATUS.CUMPLIDO; }).length,
+        vencidas: abiertas.filter(function (a) { const d = diasHasta_(formatDateShort_(a.Fecha_Límite)); return d !== null && d < 0; }).length
+      };
+    })
+    .sort(function (a, b) { return String(a.Nombre).localeCompare(String(b.Nombre), 'es'); });
+}
+
+function obtenerPlan_(idPlan) {
+  const sesion = validarSesion_();
+  const plan = obtenerPlanAutorizado_(idPlan, sesion, false);
+  const administra = puedeAdministrarPlan_(plan, sesion);
+  const resultado = {
+    plan: limpiarFila_(plan),
+    rol: rolEnPlan_(plan, sesion),
+    puedeAdministrar: administra,
+    columnas: columnasDelPlan_(plan.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: c.Nombre, Orden: Number(c.Orden) || 0 }; }),
+    tareas: tareasVisiblesDelPlan_(plan.ID_Plan, sesion)
+  };
+  if (administra) {
+    resultado.miembros = tabla_(HOJAS.MIEMBROS_PLAN).filtrarPor('ID_Plan', plan.ID_Plan).map(limpiarFila_);
+  }
+  return resultado;
+}
+
+function crearPlan_(data) {
+  const sesion = validarSesion_();
+  if (sesion.rol !== ROLES.ADMINISTRADOR && sesion.rol !== ROLES.OPERADOR) {
+    throw new Error('No tiene permisos para crear planes.');
+  }
+  const datos = data || {};
+  const nombre = validarNombre_(datos.nombre, 'del plan');
+  const color = validarColor_(datos.color);
+  const descripcion = String(datos.descripcion || '').trim();
+
+  return conBloqueo_(function () {
+    const miembros = [{ tipo: 'Usuario', valor: normalizarCorreo_(sesion.email), rolPlan: ROLES_PLAN.PROPIETARIO }];
+    if (sesion.rol === ROLES.OPERADOR && sesion.subdireccion) {
+      miembros.push({ tipo: 'Subdirección', valor: sesion.subdireccion, rolPlan: ROLES_PLAN.MIEMBRO });
+    }
+    const plan = crearPlanInterno_({
+      nombre: nombre, descripcion: descripcion, color: color, origen: 'Libre',
+      creadoPor: normalizarCorreo_(sesion.email), columnas: [COLUMNA_LIBRE], miembros: miembros
+    });
+    return { success: true, idPlan: plan.ID_Plan, message: 'Plan creado.' };
+  }, 10000);
+}
+
+function actualizarPlan_(idPlan, data) {
+  const sesion = validarSesion_();
+  const datos = data || {};
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    const cambios = {};
+    if (datos.nombre !== undefined) cambios['Nombre'] = validarNombre_(datos.nombre, 'del plan');
+    if (datos.descripcion !== undefined) cambios['Descripción'] = String(datos.descripcion || '').trim();
+    if (datos.color !== undefined) cambios['Color'] = validarColor_(datos.color);
+    if (Object.keys(cambios).length) tabla_(HOJAS.PLANES).actualizar(plan._fila, cambios);
+
+    // Un plan de proyecto ES ese proyecto: se mantienen sincronizados.
+    if (String(plan.Origen).trim() === 'Proyecto' && (cambios['Nombre'] !== undefined || cambios['Descripción'] !== undefined)) {
+      const proyecto = tabla_(HOJAS.PROYECTOS).buscarPor('ID_Proyecto', plan.ID_Proyecto);
+      if (proyecto) {
+        const cp = {};
+        if (cambios['Nombre'] !== undefined) cp['Nombre_Proyecto'] = cambios['Nombre'];
+        if (cambios['Descripción'] !== undefined) cp['Descripción'] = cambios['Descripción'];
+        tabla_(HOJAS.PROYECTOS).actualizar(proyecto._fila, cp);
+      }
+    }
+    return { success: true, message: 'Plan actualizado.' };
+  }, 10000);
+}
+
+function archivarPlan_(idPlan, archivar) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    tabla_(HOJAS.PLANES).actualizar(plan._fila, { 'Estatus': archivar ? 'Archivado' : 'Activo' });
+    return { success: true, message: archivar ? 'Plan archivado.' : 'Plan reactivado.' };
+  }, 10000);
+}
+
+function actualizarMiembrosPlan_(idPlan, miembros) {
+  const sesion = validarSesion_();
+  if (!Array.isArray(miembros)) throw new Error('Lista de miembros no válida.');
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    const roles = Object.keys(ROLES_PLAN).map(function (k) { return ROLES_PLAN[k]; });
+    const subdirecciones = catalogoValores_('Subdirección');
+    const usuarios = getSheetData_(HOJAS.USUARIOS);
+    const vistos = {};
+    const filas = [];
+
+    miembros.forEach(function (m) {
+      const tipo = String((m && m.tipo) || '').trim();
+      const rolPlan = String((m && m.rolPlan) || '').trim();
+      let valor = String((m && m.valor) || '').trim();
+      if (roles.indexOf(rolPlan) === -1) throw new Error('Rol de plan no válido: "' + rolPlan + '".');
+      if (tipo === 'Usuario') {
+        valor = normalizarCorreo_(valor);
+        const u = usuarios.find(function (x) { return normalizarCorreo_(x.Correo) === valor; });
+        if (!u || !esUsuarioActivo_(u)) throw new Error('"' + valor + '" no es un usuario activo.');
+      } else if (tipo === 'Subdirección') {
+        if (subdirecciones.indexOf(valor) === -1) throw new Error('Subdirección no válida: "' + valor + '".');
+      } else {
+        throw new Error('Tipo de miembro no válido.');
+      }
+      const clave = tipo + '|' + valor;
+      if (vistos[clave]) return;
+      vistos[clave] = true;
+      filas.push({ 'ID_Plan': plan.ID_Plan, 'Tipo': tipo, 'Valor': valor, 'Rol_Plan': rolPlan });
+    });
+
+    const hayPropietario = filas.some(function (f) { return f.Tipo === 'Usuario' && f.Rol_Plan === ROLES_PLAN.PROPIETARIO; });
+    if (!hayPropietario) throw new Error('El plan debe tener al menos un Propietario (usuario).');
+
+    const t = tabla_(HOJAS.MIEMBROS_PLAN);
+    t.eliminarFilas(t.filtrarPor('ID_Plan', plan.ID_Plan).map(function (f) { return f._fila; }));
+    filas.forEach(function (f) { tabla_(HOJAS.MIEMBROS_PLAN).agregar(f); });
+    return { success: true, message: 'Miembros actualizados.' };
+  }, 10000);
+}

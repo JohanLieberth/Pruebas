@@ -194,3 +194,133 @@ test('actualizar proyecto sincroniza el nombre de su plan', () => {
   assert.equal(plan.Nombre, 'Nuevo');
   assert.equal(plan.Descripción, 'd');
 });
+
+// ---------------------------------------------------------------
+// Tarea 6: permisos y acciones de planes
+// ---------------------------------------------------------------
+/** Mueve una tarea a un plan/columna escribiendo directo en la hoja. */
+function moverEnHoja(sim, idAcuerdo, idPlan, idColumna) {
+  const hoja = sim.hoja('Acuerdos');
+  const enc = hoja.datos[0];
+  const fila = hoja.datos.find(f => f[0] === idAcuerdo);
+  fila[enc.indexOf('ID_Plan')] = idPlan;
+  fila[enc.indexOf('ID_Columna')] = idColumna;
+}
+
+test('Operador crea plan y queda propietario con su subdirección como miembro', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'Trabajo diario RH', color: '#198754' }], tokens.operadorA);
+  const p = sim.llamar('obtenerPlan', [r.idPlan], tokens.operadorA);
+  assert.equal(p.rol, 'Propietario');
+  assert.equal(p.puedeAdministrar, true);
+  assert.equal(p.plan.Origen, 'Libre');
+  assert.deepEqual(Array.from(p.columnas, c => c.Nombre), ['Tareas pendientes']);
+  assert.deepEqual(Array.from(p.miembros, m => [m.Tipo, m.Valor, m.Rol_Plan]).sort(), [
+    ['Subdirección', 'Subdirección de Recursos Humanos', 'Miembro'],
+    ['Usuario', 'op.a@ejemplo.com', 'Propietario']
+  ]);
+});
+
+test('Jefatura y Lector no pueden crear planes', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: 'X' }], tokens.jefatura), /permisos/);
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: 'X' }], tokens.lector), /permisos/);
+});
+
+test('nombre de plan vacío o > 100 se rechaza; "=SUMA(1)" se guarda como texto', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: '   ' }], tokens.admin), /obligatorio/);
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: 'x'.repeat(101) }], tokens.admin), /100 caracteres/);
+  const r = sim.llamar('crearPlan', [{ nombre: '=SUMA(1)' }], tokens.admin);
+  assert.equal(sim.formulasInyectadas.length, 0);
+  assert.equal(sim.llamar('obtenerPlan', [r.idPlan], tokens.admin).plan.Nombre, '=SUMA(1)');
+});
+
+test('color fuera de la paleta se rechaza', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  assert.throws(() => sim.llamar('crearPlan', [{ nombre: 'X', color: 'red;background:url(x)' }], tokens.admin), /Color no válido/);
+});
+
+test('ser miembro no amplía visibilidad', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'Compartido' }], tokens.admin);
+  const p = sim.llamar('obtenerPlan', [r.idPlan], tokens.admin);
+  sim.llamar('actualizarMiembrosPlan', [r.idPlan, [
+    { tipo: 'Usuario', valor: sim.propietario, rolPlan: 'Propietario' },
+    { tipo: 'Subdirección', valor: 'Subdirección de Recursos Humanos', rolPlan: 'Miembro' }
+  ]], tokens.admin);
+  const ajena = crearAcuerdoAdmin(sim, tokens); // asignada a Servicios Internos
+  const propia = crearAcuerdoAdmin(sim, tokens, { subdireccionAsignada: ['Subdirección de Recursos Humanos'], responsables: 'op.a@ejemplo.com' });
+  moverEnHoja(sim, ajena, r.idPlan, p.columnas[0].ID_Columna);
+  moverEnHoja(sim, propia, r.idPlan, p.columnas[0].ID_Columna);
+
+  assert.ok(sim.llamar('listarPlanes', [], tokens.operadorA).some(x => x.ID_Plan === r.idPlan));
+  const vista = sim.llamar('obtenerPlan', [r.idPlan], tokens.operadorA);
+  assert.deepEqual(Array.from(vista.tareas, t => t.ID_Acuerdo), [propia]);
+  assert.deepEqual(Array.from(vista.tareas[0].Asignados), ['op.a@ejemplo.com']);
+  assert.equal(vista.miembros, undefined, 'un miembro no ve la lista de miembros');
+  const enLista = sim.llamar('listarPlanes', [], tokens.operadorA).find(x => x.ID_Plan === r.idPlan);
+  assert.equal(enLista.totalTareas, 1);
+  assert.equal(sim.llamar('obtenerPlan', [r.idPlan], tokens.admin).tareas.length, 2);
+});
+
+test('plan ajeno sin tareas visibles no aparece y obtenerPlan lo niega', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'Privado de B' }], tokens.operadorB);
+  assert.ok(!sim.llamar('listarPlanes', [], tokens.operadorA).some(x => x.ID_Plan === r.idPlan));
+  assert.throws(() => sim.llamar('obtenerPlan', [r.idPlan], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('obtenerPlan', ['PLN-NO-EXISTE'], tokens.operadorA), /sin acceso/);
+});
+
+test('Operador no administra un plan del que no es propietario', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'De A' }], tokens.operadorA);
+  // B es miembro (por subdirección) pero no propietario
+  sim.llamar('actualizarMiembrosPlan', [r.idPlan, [
+    { tipo: 'Usuario', valor: 'op.a@ejemplo.com', rolPlan: 'Propietario' },
+    { tipo: 'Subdirección', valor: 'Subdirección de Servicios Internos', rolPlan: 'Miembro' }
+  ]], tokens.operadorA);
+  assert.equal(sim.llamar('obtenerPlan', [r.idPlan], tokens.operadorB).puedeAdministrar, false);
+  assert.throws(() => sim.llamar('actualizarPlan', [r.idPlan, { nombre: 'Hackeado' }], tokens.operadorB), /sin acceso/);
+  assert.throws(() => sim.llamar('archivarPlan', [r.idPlan, true], tokens.operadorB), /sin acceso/);
+  assert.throws(() => sim.llamar('actualizarMiembrosPlan', [r.idPlan, [{ tipo: 'Usuario', valor: 'op.b@ejemplo.com', rolPlan: 'Propietario' }]], tokens.operadorB), /sin acceso/);
+});
+
+test('actualizarMiembrosPlan valida usuario activo, subdirección existente y al menos un propietario', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'P' }], tokens.admin);
+  const prop = { tipo: 'Usuario', valor: sim.propietario, rolPlan: 'Propietario' };
+  assert.throws(() => sim.llamar('actualizarMiembrosPlan', [r.idPlan, [prop, { tipo: 'Usuario', valor: 'nadie@ejemplo.com', rolPlan: 'Miembro' }]], tokens.admin), /usuario activo/);
+  assert.throws(() => sim.llamar('actualizarMiembrosPlan', [r.idPlan, [prop, { tipo: 'Subdirección', valor: 'Subdirección Inventada', rolPlan: 'Miembro' }]], tokens.admin), /Subdirección no válida/);
+  assert.throws(() => sim.llamar('actualizarMiembrosPlan', [r.idPlan, [{ tipo: 'Usuario', valor: 'op.a@ejemplo.com', rolPlan: 'Miembro' }]], tokens.admin), /al menos un Propietario/);
+  assert.throws(() => sim.llamar('actualizarMiembrosPlan', [r.idPlan, [prop, { tipo: 'Usuario', valor: 'op.a@ejemplo.com', rolPlan: 'Jefe' }]], tokens.admin), /Rol de plan no válido/);
+  assert.equal(sim.llamar('actualizarMiembrosPlan', [r.idPlan, [prop, { tipo: 'Usuario', valor: 'op.a@ejemplo.com', rolPlan: 'Lector' }]], tokens.admin).success, true);
+  assert.equal(sim.llamar('obtenerPlan', [r.idPlan], tokens.operadorA).rol, 'Lector');
+});
+
+test('archivados no se listan salvo incluirArchivados', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearPlan', [{ nombre: 'Viejo' }], tokens.operadorA);
+  sim.llamar('archivarPlan', [r.idPlan, true], tokens.operadorA);
+  assert.ok(!sim.llamar('listarPlanes', [], tokens.operadorA).some(x => x.ID_Plan === r.idPlan));
+  assert.ok(sim.llamar('listarPlanes', [{ incluirArchivados: true }], tokens.operadorA).some(x => x.ID_Plan === r.idPlan));
+  sim.llamar('archivarPlan', [r.idPlan, false], tokens.operadorA);
+  assert.ok(sim.llamar('listarPlanes', [], tokens.operadorA).some(x => x.ID_Plan === r.idPlan));
+});
+
+test('actualizarPlan de origen Proyecto actualiza el nombre del proyecto', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Antes' }], tokens.admin);
+  const plan = sim.llamar('listarPlanes', [], tokens.admin).find(p => p.ID_Proyecto === pr.idProyecto);
+  sim.llamar('actualizarPlan', [plan.ID_Plan, { nombre: 'Después', color: '#6f42c1' }], tokens.admin);
+  const proy = sim.llamar('listarProyectos', [], tokens.admin).find(p => p.ID_Proyecto === pr.idProyecto);
+  assert.equal(proy.Nombre_Proyecto, 'Después');
+  assert.equal(sim.llamar('obtenerPlan', [plan.ID_Plan], tokens.admin).plan.Color, '#6f42c1');
+});
+
+test('las acciones nuevas no se pueden llamar sin sesión', () => {
+  const { sim } = sistemaConUsuarios();
+  for (const accion of ['listarPlanes', 'obtenerPlan', 'crearPlan', 'actualizarPlan', 'archivarPlan', 'actualizarMiembrosPlan']) {
+    assert.throws(() => sim.llamar(accion, [], null), /Sesión no válida/, accion);
+  }
+});
