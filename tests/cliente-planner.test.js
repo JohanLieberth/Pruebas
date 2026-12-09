@@ -133,3 +133,147 @@ test('Index incluye SortableJS con SRI y las vistas nuevas', () => {
   assert.match(index, /sortablejs@1\.15\.6\/Sortable\.min\.js" integrity="sha384-HZZ\/fukV\+9G8gwTNjN7zQDG0Sp7MsZy5DDN6VfY3Be7V9dvQpEpR2jF2HlyFUUjU" crossorigin="anonymous"/);
   for (const v of ['Planes', 'JavaScriptPlanner']) assert.match(index, new RegExp(`include\\('${v}'\\)`));
 });
+
+// ---------------------------------------------------------------
+// Tarea 5: tablero
+// ---------------------------------------------------------------
+const HOY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+function datosPlan(extra) {
+  return Object.assign({
+    plan: { ID_Plan: 'PLN-1', Nombre: 'Obra', Descripción: 'd', Color: '#198754', Origen: 'Libre' },
+    rol: 'Propietario', puedeAdministrar: true,
+    columnas: [{ ID_Columna: 'COL-A', Nombre: 'Por hacer', Orden: 1000 }, { ID_Columna: 'COL-B', Nombre: XSS, Orden: 2000 }],
+    tareas: [
+      { ID_Acuerdo: 'T2', Título: 'Segunda', ID_Columna: 'COL-A', Orden_Columna: 2000, Estatus: 'Pendiente', Avance: 10, Fecha_Límite: '2099-01-01', Asignados: ['op.a@ejemplo.com'], Version: 'v2' },
+      { ID_Acuerdo: 'T1', Título: XSS, ID_Columna: 'COL-A', Orden_Columna: 1000, Estatus: 'En Proceso', Avance: 50, Fecha_Límite: '2000-01-01', Asignados: [XSS, 'b@x.com', 'c@x.com', 'd@x.com'], Version: 'v1' },
+      { ID_Acuerdo: 'T3', Título: 'Cerrada', ID_Columna: 'COL-B', Orden_Columna: 1000, Estatus: 'Cumplido', Avance: 100, Fecha_Límite: '2000-01-01', Asignados: [], Version: 'v3' }
+    ]
+  }, extra || {});
+}
+
+test('tablero ordena por Orden_Columna y escapa títulos, columnas y correos', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarTablero(datosPlan());
+  sinInyeccion(w);
+  const cols = w.document.querySelectorAll('#contenedor-tablero .columna-tablero');
+  assert.equal(cols.length, 2);
+  assert.ok(cols[1].textContent.includes(XSS));
+  const ids = Array.from(cols[0].querySelectorAll('.tarjeta-tarea'), t => t.dataset.id);
+  assert.deepEqual(ids, ['T1', 'T2']);
+  assert.ok(cols[0].querySelector('.tarjeta-tarea').textContent.includes(XSS));
+  assert.match(cols[0].querySelector('.tarjeta-tarea').textContent, /\+1/, 'máximo 3 iniciales y "+n"');
+});
+
+test('iniciales', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.eval(`PERSONAS_CACHE = [{ correo: 'ana.hidalgo@merida.gob.mx', nombre: 'Ana Carolina Hidalgo Ortiz', subdireccion: 'X' }];`);
+  assert.equal(w.iniciales('ana.hidalgo@merida.gob.mx'), 'AC');
+  assert.equal(w.iniciales('juan.perez@x.com'), 'JP');
+  assert.equal(w.iniciales('admin@x.com'), 'AD');
+  assert.equal(w.iniciales(''), '?');
+});
+
+test('tarjeta vencida marcada sólo si está abierta', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarTablero(datosPlan());
+  const t = id => w.document.querySelector(`.tarjeta-tarea[data-id="${id}"]`);
+  assert.ok(t('T1').classList.contains('vencida'));
+  assert.ok(!t('T2').classList.contains('vencida'));
+  assert.ok(!t('T3').classList.contains('vencida'));
+});
+
+test('sin Sortable no truena y no marca columnas como arrastrables', () => {
+  const w = cargarApp(ADMIN, {});
+  assert.equal(typeof w.Sortable, 'undefined');
+  w.renderizarTablero(datosPlan());
+  assert.equal(w.document.querySelectorAll('.encabezado-columna.arrastrable').length, 0);
+  assert.equal(w.document.querySelectorAll('.columna-tablero').length, 2);
+});
+
+function conSortableFalso(w) {
+  const instancias = [];
+  w.Sortable = function (el, opciones) { instancias.push({ el, opciones }); };
+  return instancias;
+}
+
+test('soltar una tarjeta envía la columna y los vecinos correctos', () => {
+  const w = cargarApp(OPERADOR, { moverTarea: { success: true, orden: 1500, version: 'v9' } });
+  const inst = conSortableFalso(w);
+  w.eval(`PLAN_ACTUAL = null;`);
+  w.PLAN_ACTUAL_TEST = datosPlan();
+  w.eval('PLAN_ACTUAL = window.PLAN_ACTUAL_TEST; renderizarTablero(PLAN_ACTUAL);');
+  const listas = inst.filter(i => i.el.classList.contains('lista-tarjetas'));
+  assert.equal(listas.length, 2);
+  const listaB = w.document.querySelector('.lista-tarjetas[data-id-columna="COL-B"]');
+  const listaA = w.document.querySelector('.lista-tarjetas[data-id-columna="COL-A"]');
+  const t2 = w.document.querySelector('.tarjeta-tarea[data-id="T2"]');
+  listaB.insertBefore(t2, listaB.firstChild);   // T2 queda antes de T3 en COL-B
+  listas[0].opciones.onEnd({ item: t2, from: listaA, to: listaB, oldIndex: 1, newIndex: 0 });
+  const ll = w.__llamadas.find(l => l.accion === 'moverTarea');
+  assert.equal(ll.args[0], 'T2');
+  assert.deepEqual(JSON.parse(JSON.stringify(ll.args[1])), { idColumna: 'COL-B', idAnterior: '', idSiguiente: 'T3', versionEsperada: 'v2' });
+});
+
+test('si moverTarea falla se muestra el error y se recarga el plan', () => {
+  const w = cargarApp(OPERADOR, { moverTarea: new Error('Otra persona modificó este acuerdo'), obtenerPlan: datosPlan() });
+  const inst = conSortableFalso(w);
+  w.PLAN_ACTUAL_TEST = datosPlan();
+  w.eval('PLAN_ACTUAL = window.PLAN_ACTUAL_TEST; renderizarTablero(PLAN_ACTUAL);');
+  const listaA = w.document.querySelector('.lista-tarjetas[data-id-columna="COL-A"]');
+  const t1 = w.document.querySelector('.tarjeta-tarea[data-id="T1"]');
+  listaA.appendChild(t1);
+  inst[0].opciones.onEnd({ item: t1, from: listaA, to: listaA, oldIndex: 0, newIndex: 1 });
+  assert.match(w.document.getElementById('toast-message').innerText || w.document.getElementById('toast-message').textContent, /Otra persona/);
+  assert.ok(w.__llamadas.some(l => l.accion === 'obtenerPlan' && l.args[0] === 'PLN-1'));
+});
+
+test('Jefatura no ve agregar, asignar ni administración de columnas; Operador sí agrega y asigna', () => {
+  const wj = cargarApp(JEFATURA, {});
+  conSortableFalso(wj);
+  wj.renderizarTablero(datosPlan({ puedeAdministrar: false, rol: 'Miembro' }));
+  assert.equal(wj.document.querySelectorAll('.btn-agregar-tarea, .btn-asignar, .menu-columna').length, 0);
+  const wo = cargarApp(OPERADOR, {});
+  wo.renderizarTablero(datosPlan({ puedeAdministrar: false, rol: 'Miembro' }));
+  assert.equal(wo.document.querySelectorAll('.btn-agregar-tarea').length, 2);
+  assert.ok(wo.document.querySelectorAll('.btn-asignar').length >= 1);
+  assert.equal(wo.document.querySelectorAll('.menu-columna').length, 0, 'sin administrar no hay menú de columna');
+});
+
+test('agregar tarea en columna llama a crearTareaEnColumna y recarga', () => {
+  const w = cargarApp(OPERADOR, { crearTareaEnColumna: { success: true, idAcuerdo: 'T9' }, obtenerPlan: datosPlan() });
+  w.PLAN_ACTUAL_TEST = datosPlan();
+  w.eval('PLAN_ACTUAL = window.PLAN_ACTUAL_TEST; renderizarTablero(PLAN_ACTUAL);');
+  w.mostrarFormAgregar('COL-A');
+  const form = w.document.querySelector('.form-agregar[data-id-columna="COL-A"]');
+  form.querySelector('input').value = 'Nueva tarea';
+  w.enviarNuevaTarea('COL-A');
+  const ll = w.__llamadas.find(l => l.accion === 'crearTareaEnColumna');
+  assert.equal(ll.args[0], 'COL-A');
+  assert.equal(ll.args[1].titulo, 'Nueva tarea');
+  assert.ok(w.__llamadas.some(l => l.accion === 'obtenerPlan'));
+});
+
+test('asignar personas desde el tablero', () => {
+  const personas = [{ correo: 'op.a@ejemplo.com', nombre: 'Operador A', subdireccion: 'RH' }, { correo: 'b@x.com', nombre: XSS, subdireccion: 'SI' }];
+  const w = cargarApp(OPERADOR, { listarPersonasAsignables: personas, actualizarAsignados: { success: true }, obtenerPlan: datosPlan() });
+  w.PLAN_ACTUAL_TEST = datosPlan();
+  w.eval('PLAN_ACTUAL = window.PLAN_ACTUAL_TEST; renderizarTablero(PLAN_ACTUAL);');
+  w.abrirModalAsignar('T2');
+  sinInyeccion(w);
+  const casillas = w.document.querySelectorAll('#lista-asignables input[type=checkbox]');
+  assert.equal(casillas.length, 2);
+  assert.ok(casillas[0].checked, 'op.a ya estaba asignada');
+  casillas[1].checked = true;
+  w.guardarAsignados();
+  const ll = w.__llamadas.find(l => l.accion === 'actualizarAsignados');
+  assert.deepEqual(Array.from(ll.args[1]), ['op.a@ejemplo.com', 'b@x.com']);
+});
+
+test('volver desde el detalle regresa al tablero de origen', () => {
+  const w = cargarApp(OPERADOR, { obtenerPlan: datosPlan(), obtenerAcuerdo: null, listarAcuerdos: [] });
+  w.navegarA('plan', 'PLN-1');
+  w.navegarA('detalle-acuerdo', 'T1');
+  w.volverDesdeDetalle();
+  assert.ok(!w.document.getElementById('view-plan').classList.contains('d-none'));
+  assert.equal(w.__llamadas.filter(l => l.accion === 'obtenerPlan').length, 2);
+});

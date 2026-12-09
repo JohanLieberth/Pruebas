@@ -17,3 +17,24 @@
   </ul>
   <div class="tablero d-flex gap-3 pb-3" id="contenedor-tablero"></div>
 </div>
+
+<!-- Modal Asignar personas -->
+<div class="modal fade" id="modalAsignar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary-custom text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-person-plus me-2"></i>Asignar personas</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="asignar-id-tarea">
+        <input type="search" class="form-control form-control-sm mb-2" id="asignar-filtro" placeholder="Buscar por nombre o correo..." oninput="filtrarAsignables();">
+        <div id="lista-asignables" class="list-group small"></div>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary-custom rounded-pill px-4" onclick="guardarAsignados();">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>

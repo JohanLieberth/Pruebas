@@ -141,15 +141,230 @@
   function cargarPlan(idPlan) {
     showSpinner('Cargando tablero...');
     API
-      .withSuccessHandler(function(datos) { hideSpinner(); PLAN_ACTUAL = datos; renderizarTablero(datos); })
+      .withSuccessHandler(function(datos) { hideSpinner(); renderizarTablero(datos); })
       .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar el plan', true); navegarA('planes'); })
       .obtenerPlan(idPlan);
   }
 
+  function puedeEditarTableroUI() {
+    return CURRENT_USER.rol === 'Administrador' || CURRENT_USER.rol === 'Operador';
+  }
+
+  /** Dos letras para el avatar: del nombre si se conoce, si no del correo. */
+  function iniciales(valor) {
+    const v = String(valor || '').trim();
+    if (!v) return '?';
+    const persona = (PERSONAS_CACHE || []).find(p => p.correo === v.toLowerCase());
+    const palabras = persona
+      ? persona.nombre.split(/\s+/).filter(x => x && !x.endsWith('.'))
+      : v.split('@')[0].split(/[._\-\s]+/).filter(Boolean);
+    if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
+    return (palabras[0] || v).substring(0, 2).toUpperCase();
+  }
+
+  function tareaVencida(t) {
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    return !ESTATUS_CERRADOS_UI.includes(t.Estatus) && !!fecha && fecha < hoyLocalISO();
+  }
+
+  function htmlTarjeta(t, editable) {
+    const asignados = t.Asignados || [];
+    const visibles = asignados.slice(0, 3);
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    return html`
+      <div class="tarjeta-tarea ${tareaVencida(t) ? 'vencida' : ''}" data-id="${t.ID_Acuerdo}" onclick="navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)})">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div class="fw-semibold small text-break">${t.Título}</div>
+          ${editable ? html`<button class="btn btn-link btn-sm p-0 text-secondary btn-asignar" title="Asignar personas" onclick="event.stopPropagation(); abrirModalAsignar(${js(t.ID_Acuerdo)});"><i class="bi bi-person-plus"></i></button>` : ''}
+        </div>
+        <div class="my-2">${barraAvance(t.Avance, t.Estatus)}</div>
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="fecha-tarea small text-muted">${fecha ? html`<i class="bi bi-calendar-event me-1"></i>${fecha}` : ''}</span>
+          <span class="d-flex align-items-center">
+            ${visibles.map(c => html`<span class="iniciales" title="${c}">${iniciales(c)}</span>`)}
+            ${asignados.length > 3 ? html`<span class="small text-muted ms-1">+${asignados.length - 3}</span>` : ''}
+          </span>
+        </div>
+        <span class="badge ${obtenerBadgeClassEstatus(t.Estatus)} mt-2">${t.Estatus}</span>
+      </div>`;
+  }
+
   function renderizarTablero(datos) {
+    PLAN_ACTUAL = datos;
     document.getElementById('tablero-nombre').innerText = datos.plan.Nombre || '';
     document.getElementById('tablero-descripcion').innerText = datos.plan.Descripción || '';
     document.getElementById('tablero-color').style.background = colorSeguro(datos.plan.Color);
+
+    const editable = puedeEditarTableroUI();
+    const administra = !!datos.puedeAdministrar;
+    const conArrastre = typeof window.Sortable === 'function';
+
+    document.getElementById('tablero-acciones').innerHTML = administra
+      ? html`<button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="crearColumnaUI();"><i class="bi bi-plus-lg me-1"></i> Columna</button>`
+      : '';
+
+    const tareas = (datos.tareas || []).slice().sort((a, b) => (a.Orden_Columna || 0) - (b.Orden_Columna || 0));
+    const columnas = (datos.columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0));
+    const cont = document.getElementById('contenedor-tablero');
+    cont.innerHTML = html`${columnas.map(c => {
+      const propias = tareas.filter(t => t.ID_Columna === c.ID_Columna);
+      return html`
+        <div class="columna-tablero" data-id-columna="${c.ID_Columna}">
+          <div class="encabezado-columna ${administra && conArrastre ? 'arrastrable' : ''} d-flex justify-content-between align-items-center mb-2 px-1">
+            <span class="fw-bold small text-break">${c.Nombre} <span class="badge bg-light text-dark border ms-1">${propias.length}</span></span>
+            ${administra ? html`
+              <span class="menu-columna d-flex gap-1">
+                <button class="btn btn-link btn-sm p-0 text-secondary" title="Renombrar" onclick="renombrarColumnaUI(${js(c.ID_Columna)}, ${js(c.Nombre)})"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-link btn-sm p-0 text-danger" title="Eliminar" onclick="eliminarColumnaUI(${js(c.ID_Columna)})"><i class="bi bi-trash"></i></button>
+              </span>` : ''}
+          </div>
+          <div class="lista-tarjetas" data-id-columna="${c.ID_Columna}">${propias.map(t => htmlTarjeta(t, editable))}</div>
+          ${editable ? html`
+            <form class="form-agregar d-none mt-1" data-id-columna="${c.ID_Columna}" onsubmit="event.preventDefault(); enviarNuevaTarea(${js(c.ID_Columna)});">
+              <input type="text" class="form-control form-control-sm" maxlength="120" placeholder="Título de la tarea y Enter" aria-label="Título de la nueva tarea">
+            </form>
+            <button class="btn btn-link btn-sm text-decoration-none text-secondary mt-1 btn-agregar-tarea" onclick="mostrarFormAgregar(${js(c.ID_Columna)})"><i class="bi bi-plus-lg me-1"></i>Agregar tarea</button>` : ''}
+        </div>`;
+    })}`;
+
+    if (conArrastre && editable) {
+      cont.querySelectorAll('.lista-tarjetas').forEach(lista => {
+        new window.Sortable(lista, { group: 'tablero', animation: 150, ghostClass: 'sortable-ghost', onEnd: alSoltarTarjeta });
+      });
+    }
+    if (conArrastre && administra) {
+      new window.Sortable(cont, { handle: '.encabezado-columna', draggable: '.columna-tablero', animation: 150, onEnd: alReordenarColumnas });
+    }
+  }
+
+  function idDeTarjeta(el) {
+    return el && el.classList && el.classList.contains('tarjeta-tarea') ? el.dataset.id : '';
+  }
+
+  function alSoltarTarjeta(evt) {
+    if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+    const id = evt.item.dataset.id;
+    const tarea = (PLAN_ACTUAL.tareas || []).find(t => t.ID_Acuerdo === id) || {};
+    const destino = {
+      idColumna: evt.to.dataset.idColumna,
+      idAnterior: idDeTarjeta(evt.item.previousElementSibling),
+      idSiguiente: idDeTarjeta(evt.item.nextElementSibling),
+      versionEsperada: tarea.Version || ''
+    };
+    API
+      .withSuccessHandler(function(r) {
+        tarea.ID_Columna = destino.idColumna;
+        tarea.Orden_Columna = r.orden;
+        tarea.Version = r.version;
+        renderizarTablero(PLAN_ACTUAL);
+      })
+      .withFailureHandler(function(err) {
+        mostrarToast(err.message || 'No se pudo mover la tarea', true);
+        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .moverTarea(id, destino);
+  }
+
+  function alReordenarColumnas() {
+    const ids = Array.from(document.querySelectorAll('#contenedor-tablero > .columna-tablero'), c => c.dataset.idColumna);
+    API
+      .withSuccessHandler(function() { cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudo reordenar', true); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .reordenarColumnas(PLAN_ACTUAL.plan.ID_Plan, ids);
+  }
+
+  function formAgregar(idColumna) {
+    return Array.from(document.querySelectorAll('.form-agregar')).find(f => f.dataset.idColumna === idColumna) || null;
+  }
+
+  function mostrarFormAgregar(idColumna) {
+    const form = formAgregar(idColumna);
+    if (!form) return;
+    form.classList.remove('d-none');
+    form.querySelector('input').focus();
+  }
+
+  function enviarNuevaTarea(idColumna) {
+    const form = formAgregar(idColumna);
+    const titulo = form ? form.querySelector('input').value.trim() : '';
+    if (!titulo) return;
+    showSpinner('Creando tarea...');
+    API
+      .withSuccessHandler(function() { hideSpinner(); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'No se pudo crear la tarea', true); })
+      .crearTareaEnColumna(idColumna, { titulo: titulo });
+  }
+
+  function accionColumna(accion, args, mensajeSpinner) {
+    showSpinner(mensajeSpinner);
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); mostrarToast(r.message || 'Listo'); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error', true); })
+      [accion].apply(null, args);
+  }
+
+  function crearColumnaUI() {
+    const nombre = (prompt('Nombre de la nueva columna:') || '').trim();
+    if (nombre) accionColumna('crearColumna', [PLAN_ACTUAL.plan.ID_Plan, nombre], 'Creando columna...');
+  }
+
+  function renombrarColumnaUI(idColumna, actual) {
+    const nombre = (prompt('Nuevo nombre de la columna:', actual) || '').trim();
+    if (nombre && nombre !== actual) accionColumna('renombrarColumna', [idColumna, nombre], 'Renombrando...');
+  }
+
+  function eliminarColumnaUI(idColumna) {
+    if (confirm('¿Eliminar esta columna? Sólo es posible si no tiene tareas.')) {
+      accionColumna('eliminarColumna', [idColumna], 'Eliminando columna...');
+    }
+  }
+
+  // ---------- ASIGNAR PERSONAS ----------
+  function conPersonas(callback) {
+    if (PERSONAS_CACHE) { callback(PERSONAS_CACHE); return; }
+    API
+      .withSuccessHandler(function(lista) { PERSONAS_CACHE = lista || []; callback(PERSONAS_CACHE); })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudo cargar la lista de personas', true); })
+      .listarPersonasAsignables();
+  }
+
+  function abrirModalAsignar(idTarea) {
+    const tarea = (PLAN_ACTUAL.tareas || []).find(t => t.ID_Acuerdo === idTarea) || { Asignados: [] };
+    conPersonas(function(personas) {
+      document.getElementById('asignar-id-tarea').value = idTarea;
+      document.getElementById('asignar-filtro').value = '';
+      const actuales = (tarea.Asignados || []).map(c => String(c).toLowerCase());
+      document.getElementById('lista-asignables').innerHTML = html`${personas.map(p => html`
+        <label class="list-group-item d-flex align-items-center gap-2 fila-asignable" data-busqueda="${(p.nombre + ' ' + p.correo).toLowerCase()}">
+          <input class="form-check-input m-0" type="checkbox" value="${p.correo}" ${actuales.includes(p.correo) ? crudo('checked') : ''}>
+          <span class="iniciales">${iniciales(p.correo)}</span>
+          <span><span class="fw-semibold">${p.nombre}</span><br><span class="text-muted">${p.correo} · ${p.subdireccion}</span></span>
+        </label>`)}`;
+      new bootstrap.Modal(document.getElementById('modalAsignar')).show();
+    });
+  }
+
+  function filtrarAsignables() {
+    const q = document.getElementById('asignar-filtro').value.trim().toLowerCase();
+    document.querySelectorAll('#lista-asignables .fila-asignable').forEach(f => {
+      f.classList.toggle('d-none', !!q && !f.dataset.busqueda.includes(q));
+    });
+  }
+
+  function guardarAsignados() {
+    const idTarea = document.getElementById('asignar-id-tarea').value;
+    const correos = Array.from(document.querySelectorAll('#lista-asignables input[type=checkbox]:checked'), c => c.value);
+    showSpinner('Guardando asignaciones...');
+    API
+      .withSuccessHandler(function(r) {
+        hideSpinner();
+        const inst = bootstrap.Modal.getInstance(document.getElementById('modalAsignar'));
+        if (inst) inst.hide();
+        mostrarToast(r.message || 'Asignaciones actualizadas');
+        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'No se pudo asignar', true); })
+      .actualizarAsignados(idTarea, correos);
   }
 
   // ---------- MIS TAREAS ----------

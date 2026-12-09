@@ -328,6 +328,15 @@
   // ==========================================
   // NAVEGACIÓN Y VISTAS
   // ==========================================
+  let VISTA_ACTUAL = { vista: null, parametro: null };
+  let ORIGEN_DETALLE = null;
+
+  /** El botón "Volver" del detalle regresa a la vista desde donde se abrió. */
+  function volverDesdeDetalle() {
+    const o = ORIGEN_DETALLE && ORIGEN_DETALLE.vista && ORIGEN_DETALLE.vista !== 'detalle-acuerdo' ? ORIGEN_DETALLE : { vista: 'acuerdos', parametro: null };
+    navegarA(o.vista, o.parametro);
+  }
+
   function navegarA(vistaId, parametro = null) {
     if (CURRENT_USER && (CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura')) {
       if (vistaId === 'proyectos' || vistaId === 'minutas' || vistaId === 'usuarios' || vistaId === 'catalogos') {
@@ -335,6 +344,9 @@
         vistaId = 'acuerdos';
       }
     }
+
+    if (vistaId === 'detalle-acuerdo') ORIGEN_DETALLE = Object.assign({}, VISTA_ACTUAL);
+    VISTA_ACTUAL = { vista: vistaId, parametro: parametro };
 
     const vistas = document.querySelectorAll('.app-view');
     vistas.forEach(v => v.classList.add('d-none'));
