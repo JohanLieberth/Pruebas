@@ -277,3 +277,41 @@ test('volver desde el detalle regresa al tablero de origen', () => {
   assert.ok(!w.document.getElementById('view-plan').classList.contains('d-none'));
   assert.equal(w.__llamadas.filter(l => l.accion === 'obtenerPlan').length, 2);
 });
+
+// ---------------------------------------------------------------
+// Tarea 6: Mis tareas
+// ---------------------------------------------------------------
+test('agruparMisTareas: vencidas, hoy, esta semana (hasta 7 días), después y sin fecha', () => {
+  const w = cargarApp(OPERADOR, {});
+  const t = (id, f) => ({ ID_Acuerdo: id, Fecha_Límite: f });
+  const g = w.agruparMisTareas([t('d8', '2026-12-18'), t('sf', ''), t('d7', '2026-12-17'), t('ayer', '2026-12-09'), t('hoy', '2026-12-10'), t('d1', '2026-12-11'), t('viejo', '2026-01-01')], '2026-12-10');
+  const ids = k => Array.from(g[k], x => x.ID_Acuerdo);
+  assert.deepEqual(ids('Vencidas'), ['viejo', 'ayer']);
+  assert.deepEqual(ids('Hoy'), ['hoy']);
+  assert.deepEqual(ids('Esta semana'), ['d1', 'd7']);
+  assert.deepEqual(ids('Después'), ['d8']);
+  assert.deepEqual(ids('Sin fecha'), ['sf']);
+});
+
+test('renderizarMisTareas escapa, muestra el plan y omite secciones vacías', () => {
+  const w = cargarApp(JEFATURA, {});
+  w.renderizarMisTareas({
+    asignadas: [{ ID_Acuerdo: 'A1', Título: XSS, NombrePlan: XSS, ColorPlan: 'red;x', Fecha_Límite: '2000-01-01', Avance: 30, Estatus: 'Pendiente' }],
+    deMiArea: [{ ID_Acuerdo: 'A2', Título: 'Del área', NombrePlan: 'Plan B', ColorPlan: '#198754', Fecha_Límite: '', Avance: 0, Estatus: 'Pendiente' }]
+  });
+  sinInyeccion(w);
+  const cont = w.document.getElementById('contenedor-mis-tareas');
+  const titulos = Array.from(cont.querySelectorAll('.grupo-mis-tareas h6'), h => h.textContent.trim().replace(/\s+/g, ' '));
+  assert.deepEqual(titulos, ['Vencidas 1', 'De mi área 1']);
+  assert.ok(cont.textContent.includes(XSS));
+  let destino = null;
+  w.navegarA = (v, p) => { destino = [v, p]; };
+  cont.querySelector('[data-id="A1"]').click();
+  assert.deepEqual(destino, ['detalle-acuerdo', 'A1']);
+});
+
+test('Mis tareas vacía muestra un mensaje', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarMisTareas({ asignadas: [], deMiArea: [] });
+  assert.match(w.document.getElementById('contenedor-mis-tareas').textContent, /No tiene tareas abiertas/);
+});

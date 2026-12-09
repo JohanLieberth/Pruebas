@@ -376,7 +376,63 @@
       .listarMisTareas();
   }
 
+  const GRUPOS_MIS_TAREAS = ['Vencidas', 'Hoy', 'Esta semana', 'Después', 'Sin fecha'];
+
+  function sumarDiasISO(iso, dias) {
+    const p = iso.split('-').map(Number);
+    const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + dias));
+    return d.toISOString().split('T')[0];
+  }
+
+  /** Agrupa por vencimiento; dentro de cada grupo, por fecha ascendente. */
+  function agruparMisTareas(tareas, hoyISO) {
+    const grupos = {};
+    GRUPOS_MIS_TAREAS.forEach(g => { grupos[g] = []; });
+    const limiteSemana = sumarDiasISO(hoyISO, 7);
+    (tareas || []).forEach(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      if (!f) grupos['Sin fecha'].push(t);
+      else if (f < hoyISO) grupos['Vencidas'].push(t);
+      else if (f === hoyISO) grupos['Hoy'].push(t);
+      else if (f <= limiteSemana) grupos['Esta semana'].push(t);
+      else grupos['Después'].push(t);
+    });
+    GRUPOS_MIS_TAREAS.forEach(g => grupos[g].sort((a, b) => formatearSoloFecha(a.Fecha_Límite).localeCompare(formatearSoloFecha(b.Fecha_Límite))));
+    return grupos;
+  }
+
+  function htmlGrupoMisTareas(titulo, tareas, claseTitulo) {
+    if (!tareas.length) return '';
+    return html`
+      <div class="grupo-mis-tareas mb-4">
+        <h6 class="fw-bold ${claseTitulo || ''}">${titulo} <span class="badge bg-light text-dark border">${tareas.length}</span></h6>
+        <div class="list-group shadow-sm">
+          ${tareas.map(t => html`
+            <a href="#" class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-3" data-id="${t.ID_Acuerdo}"
+               style="border-left-color: ${colorSeguro(t.ColorPlan)};" onclick="event.preventDefault(); navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)});">
+              <div class="flex-grow-1" style="min-width: 200px;">
+                <div class="fw-semibold text-break">${t.Título}</div>
+                <div class="small text-muted"><span class="punto-color me-1" style="background: ${colorSeguro(t.ColorPlan)};"></span>${t.NombrePlan || 'Sin plan'}</div>
+              </div>
+              <span class="small ${tareaVencida(t) ? 'text-danger fw-semibold' : 'text-muted'}">${formatearSoloFecha(t.Fecha_Límite) || 'Sin fecha'}</span>
+              <span style="width: 110px;">${barraAvance(t.Avance, t.Estatus)}</span>
+              <span class="badge ${obtenerBadgeClassEstatus(t.Estatus)}">${t.Estatus}</span>
+            </a>`)}
+        </div>
+      </div>`;
+  }
+
   function renderizarMisTareas(r) {
-    document.getElementById('contenedor-mis-tareas').innerHTML = '';
+    const cont = document.getElementById('contenedor-mis-tareas');
+    const asignadas = r.asignadas || [];
+    const deMiArea = r.deMiArea || [];
+    if (!asignadas.length && !deMiArea.length) {
+      cont.innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-1 d-block mb-2"></i>No tiene tareas abiertas asignadas.</div>';
+      return;
+    }
+    const grupos = agruparMisTareas(asignadas, hoyLocalISO());
+    cont.innerHTML = html`
+      ${GRUPOS_MIS_TAREAS.map(g => htmlGrupoMisTareas(g, grupos[g], g === 'Vencidas' ? 'text-danger' : ''))}
+      ${htmlGrupoMisTareas('De mi área', deMiArea, 'text-secondary')}`;
   }
 </script>
