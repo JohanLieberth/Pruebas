@@ -9,7 +9,7 @@ const { crearSimulador } = require('./simulador-gas');
 
 const PUBLICAS_ESPERADAS = [
   'activarRecordatoriosAutomaticos', 'desactivarRecordatoriosAutomaticos', 'doGet', 'ejecutarAccion',
-  'include', 'ingresoInicialAdministrador', 'procesarRecordatorios', 'setup'
+  'include', 'ingresoInicialAdministrador', 'migrarAPlanner', 'procesarRecordatorios', 'setup'
 ].sort();
 
 const { sistemaConUsuarios, crearAcuerdoAdmin } = require('./ayudantes');

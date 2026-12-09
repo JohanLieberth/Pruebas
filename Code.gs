@@ -193,6 +193,15 @@ function setup() {
   const ss = getSpreadsheet_();
 
   // 1. Crear hojas si no existen y colocar encabezados
+  asegurarEsquema_(ss);
+
+  // 2. Cargar catálogos iniciales
+  poblarCatalogosOrganigrama_(ss);
+  return setupUsuariosIniciales_(ss);
+}
+
+/** Crea las hojas que falten y agrega las columnas que falten (sin borrar datos). */
+function asegurarEsquema_(ss) {
   Object.keys(ENCABEZADOS).forEach(nombreHoja => {
     let sheet = ss.getSheetByName(nombreHoja);
     if (!sheet) {
@@ -210,10 +219,10 @@ function setup() {
       }
     }
   });
+  if (typeof invalidarTodasLasTablas_ === 'function') invalidarTodasLasTablas_();
+}
 
-  // 2. Cargar catálogos iniciales
-  poblarCatalogosOrganigrama_(ss);
-
+function setupUsuariosIniciales_(ss) {
   // 3. Cargar usuarios iniciales con contraseñas temporales aleatorias
   const usrSheet = ss.getSheetByName(HOJAS.USUARIOS);
   if (usrSheet.getLastRow() <= 1) {
@@ -1200,22 +1209,35 @@ function construirDirectorioPersonas_() {
  * se resuelven con el directorio (usuarios, asistentes y lista de asistencia).
  */
 function correosDeLista_(cadena) {
-  if (!cadena) return [];
+  return resolverLista_(cadena).correos;
+}
+
+/**
+ * Resuelve una lista "correo, Nombre, ..." a correos. Devuelve también los
+ * textos que no pudieron resolverse. Los nombres que contienen coma
+ * (p. ej. "…Cervera, Mtra.") se reconocen uniendo con el siguiente texto.
+ */
+function resolverLista_(cadena) {
+  const correos = [];
+  const sinResolver = [];
+  if (!cadena) return { correos: correos, sinResolver: sinResolver };
   const directorio = construirDirectorioPersonas_();
-  const salida = [];
   const tokens = String(cadena).split(',').map(function (t) { return String(t).trim(); });
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (!t) continue;
     let correo = t.indexOf('@') > 0 ? normalizarCorreo_(t) : directorio[normalizarNombre_(t)];
-    // Nombres que contienen coma (p. ej. "…Cervera, Mtra."): se une con el siguiente.
     if (!correo && i + 1 < tokens.length && tokens[i + 1].indexOf('@') === -1) {
       const unido = directorio[normalizarNombre_(t + ', ' + tokens[i + 1])];
       if (unido) { correo = unido; i++; }
     }
-    if (correo && salida.indexOf(correo) === -1) salida.push(correo);
+    if (correo) {
+      if (correos.indexOf(correo) === -1) correos.push(correo);
+    } else if (sinResolver.indexOf(t) === -1) {
+      sinResolver.push(t);
+    }
   }
-  return salida;
+  return { correos: correos, sinResolver: sinResolver };
 }
 
 function esAcuerdoVisible_(a, sesion) {

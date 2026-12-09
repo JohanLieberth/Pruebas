@@ -170,3 +170,138 @@ function sincronizarPlanDeProyecto_(idProyecto, nombre, descripcion) {
   if (descripcion !== undefined) cambios['Descripción'] = descripcion;
   if (Object.keys(cambios).length) tabla_(HOJAS.PLANES).actualizar(plan._fila, cambios);
 }
+
+// ==========================================
+// MIGRACIÓN DE ACUERDOS EXISTENTES A PLANES
+// ==========================================
+
+/**
+ * Ubica en planes y columnas los acuerdos que aún no tienen plan, crea sus
+ * asignaciones y los miembros por subdirección. Ejecutar desde el editor.
+ * Es idempotente: sólo completa lo que falta y nunca borra datos.
+ */
+function migrarAPlanner() {
+  exigirEjecucionDesdeEditor_();
+  return conBloqueo_(migrarAPlannerInterno_, 30000);
+}
+
+function migrarAPlannerInterno_() {
+  reiniciarCachesEjecucion_();
+  const ss = getSpreadsheet_();
+  asegurarEsquema_(ss);
+
+  const conteoInicial = {
+    planes: tabla_(HOJAS.PLANES).filas().length,
+    columnas: tabla_(HOJAS.COLUMNAS).filas().length
+  };
+
+  // 1. Un plan por proyecto.
+  tabla_(HOJAS.PROYECTOS).filas().forEach(function (p) {
+    if (String(p.ID_Proyecto || '').trim()) asegurarPlanParaProyecto_(p.ID_Proyecto, p.Creado_Por);
+  });
+
+  // 2. Ubicar tareas sin plan (lectura y escritura por lotes).
+  const hoja = obtenerHoja_(ss, HOJAS.ACUERDOS);
+  const headers = hoja.headers;
+  const ix = function (n) { return headers.indexOf(n); };
+  const n = hoja.sheet.getLastRow() - 1;
+  const datos = n > 0 ? hoja.sheet.getRange(2, 1, n, headers.length).getValues() : [];
+  const texto = function (fila, col) { const v = fila[ix(col)]; return v instanceof Date ? formatDate_(v) : String(v === undefined || v === null ? '' : v).trim(); };
+
+  const pendientes = [];
+  datos.forEach(function (fila, i) {
+    if (texto(fila, 'ID_Acuerdo') && !texto(fila, 'ID_Plan')) pendientes.push(i);
+  });
+
+  const porColumna = {};
+  pendientes.forEach(function (i) {
+    const fila = datos[i];
+    const idProyecto = texto(fila, 'ID_Proyecto');
+    const proyecto = idProyecto ? tabla_(HOJAS.PROYECTOS).buscarPor('ID_Proyecto', idProyecto) : null;
+    const plan = proyecto ? asegurarPlanParaProyecto_(idProyecto, proyecto.Creado_Por) : asegurarPlanSinProyecto_();
+    const col = columnaPorDefecto_(plan.ID_Plan, texto(fila, 'Origen'));
+    fila[ix('ID_Plan')] = plan.ID_Plan;
+    fila[ix('ID_Columna')] = col ? col.ID_Columna : '';
+    if (!texto(fila, 'Título')) fila[ix('Título')] = derivarTitulo_(texto(fila, 'Descripción_Acuerdo'));
+    const clave = col ? col.ID_Columna : '';
+    (porColumna[clave] = porColumna[clave] || []).push(i);
+  });
+
+  // Orden por fecha límite dentro de cada columna, a continuación de lo existente.
+  Object.keys(porColumna).forEach(function (idCol) {
+    let orden = idCol ? siguienteOrdenEnColumna_(idCol) - ORDEN_PASO : 0;
+    porColumna[idCol]
+      .sort(function (a, b) {
+        const fa = formatDateShort_(datos[a][ix('Fecha_Límite')]) || '9999-99-99';
+        const fb = formatDateShort_(datos[b][ix('Fecha_Límite')]) || '9999-99-99';
+        return fa < fb ? -1 : (fa > fb ? 1 : a - b);
+      })
+      .forEach(function (i) { orden += ORDEN_PASO; datos[i][ix('Orden_Columna')] = orden; });
+  });
+
+  if (pendientes.length) {
+    ['ID_Plan', 'ID_Columna', 'Orden_Columna', 'Título'].forEach(function (nombre) {
+      const c = ix(nombre);
+      hoja.sheet.getRange(2, c + 1, n, 1).setValues(datos.map(function (f) { return [sanearCelda_(f[c] === undefined ? '' : f[c])]; }));
+    });
+  }
+  invalidarTabla_(HOJAS.ACUERDOS);
+
+  // 3. Asignaciones desde Responsables (sólo tareas que aún no tienen ninguna).
+  const tAsig = tabla_(HOJAS.ASIGNACIONES);
+  const conAsignacion = {};
+  tAsig.filas().forEach(function (f) { conAsignacion[String(f.ID_Acuerdo).trim()] = true; });
+  const nuevasAsig = [];
+  const sinResolver = [];
+  const ahora = formatDate_(new Date());
+  datos.forEach(function (fila) {
+    const id = texto(fila, 'ID_Acuerdo');
+    const responsables = texto(fila, 'Responsables');
+    if (!id || !responsables || conAsignacion[id]) return;
+    const r = resolverLista_(responsables);
+    r.correos.forEach(function (c) {
+      nuevasAsig.push(construirFila_(tAsig.headers, { 'ID_Acuerdo': id, 'Correo': c, 'Fecha_Asignación': ahora, 'Asignado_Por': 'Migración' }));
+    });
+    r.sinResolver.forEach(function (t) { if (sinResolver.indexOf(t) === -1) sinResolver.push(t); });
+  });
+  agregarFilasEnLote_(ss, HOJAS.ASIGNACIONES, nuevasAsig);
+
+  // 4. Miembros por subdirección presentes en las tareas de cada plan.
+  const tMiembros = tabla_(HOJAS.MIEMBROS_PLAN);
+  const existentes = {};
+  tMiembros.filas().forEach(function (m) { existentes[m.ID_Plan + '|' + m.Tipo + '|' + m.Valor] = true; });
+  const nuevosMiembros = [];
+  datos.forEach(function (fila) {
+    const idPlan = texto(fila, 'ID_Plan');
+    if (!idPlan) return;
+    listaDesdeEntrada_(texto(fila, 'Subdirección_Asignada')).forEach(function (sub) {
+      const clave = idPlan + '|Subdirección|' + sub;
+      if (existentes[clave]) return;
+      existentes[clave] = true;
+      nuevosMiembros.push(construirFila_(tMiembros.headers, { 'ID_Plan': idPlan, 'Tipo': 'Subdirección', 'Valor': sub, 'Rol_Plan': ROLES_PLAN.MIEMBRO }));
+    });
+  });
+  agregarFilasEnLote_(ss, HOJAS.MIEMBROS_PLAN, nuevosMiembros);
+
+  const resumen = {
+    planes: tabla_(HOJAS.PLANES).filas().length - conteoInicial.planes,
+    columnas: tabla_(HOJAS.COLUMNAS).filas().length - conteoInicial.columnas,
+    tareas: pendientes.length,
+    asignaciones: nuevasAsig.length,
+    sinResolver: sinResolver
+  };
+  console.log('=== MIGRACIÓN A PLANNER ===');
+  console.log(JSON.stringify(resumen));
+  if (sinResolver.length) {
+    console.log('Responsables sin correo (corríjalos a mano): ' + sinResolver.join(' | '));
+  }
+  return resumen;
+}
+
+/** Agrega varias filas ya construidas de una sola vez. */
+function agregarFilasEnLote_(ss, nombreHoja, filas) {
+  if (!filas.length) return;
+  const sheet = obtenerHoja_(ss, nombreHoja).sheet;
+  sheet.getRange(sheet.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas);
+  invalidarTabla_(nombreHoja);
+}
