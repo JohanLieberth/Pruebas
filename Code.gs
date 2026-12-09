@@ -54,7 +54,8 @@ const TIPOS_COMENTARIO = {
   COMENTARIO: 'Comentario',
   ESTATUS: 'Evento_Estatus',
   RECORDATORIO: 'Evento_Recordatorio',
-  PRORROGA: 'Evento_Prorroga'
+  PRORROGA: 'Evento_Prorroga',
+  ASIGNACION: 'Evento_Asignacion'
 };
 const ARCHIVOS_HTML_PERMITIDOS = ['Styles', 'Dashboard', 'Proyectos', 'Minutas', 'Acuerdos', 'DetalleAcuerdo', 'Usuarios', 'Catalogos', 'Login', 'JavaScript'];
 
@@ -649,7 +650,10 @@ function obtenerAccionesCliente_() {
       renombrarColumna: renombrarColumna_,
       reordenarColumnas: reordenarColumnas_,
       eliminarColumna: eliminarColumna_,
-      moverTarea: moverTarea_
+      moverTarea: moverTarea_,
+      crearTareaEnColumna: crearTareaEnColumna_,
+      actualizarAsignados: actualizarAsignados_,
+      listarPersonasAsignables: listarPersonasAsignables_
     };
   }
   return ACCIONES_CLIENTE_MAP;
@@ -1994,7 +1998,11 @@ function obtenerJefaturasPermitidasParaSubdirecciones_(subdireccionesCadena) {
   return jefs;
 }
 
-function crearAcuerdoInterno_(data, sesion, ss) {
+/**
+ * @param ubicacionForzada opcional {idPlan, idColumna, orden}: sólo la usan
+ *   llamadas internas (crear tarea desde el tablero); nunca viene del cliente.
+ */
+function crearAcuerdoInterno_(data, sesion, ss, ubicacionForzada) {
   const hoja = obtenerHoja_(ss, HOJAS.ACUERDOS);
   const origen = data.origen === 'Minuta' ? 'Minuta' : 'Individual';
   const prefijo = origen === 'Minuta' ? 'ACU' : 'ACU-IND';
@@ -2002,7 +2010,8 @@ function crearAcuerdoInterno_(data, sesion, ss) {
   const now = formatDate_(new Date());
 
   const descripcion = validarDescripcion_(data.descripcionAcuerdo);
-  const titulo = validarTitulo_(data.titulo) || derivarTitulo_(descripcion);
+  // Sólo se guarda un título escrito por el usuario; si no, se deriva al presentar.
+  const titulo = validarTitulo_(data.titulo);
   const tipo = String(data.tipo || 'Acuerdo').trim();
   validarTipoAcuerdo_(tipo);
   const prioridad = String(data.prioridad || 'Media').trim();
@@ -2034,7 +2043,7 @@ function crearAcuerdoInterno_(data, sesion, ss) {
     jefAsignadasStr = jefaturasValidas_(data.jefaturasAsignadas, subAsignadaStr).join(', ');
   }
 
-  const ubicacion = ubicacionPorDefecto_(data.idProyecto, origen, sesion.email);
+  const ubicacion = ubicacionForzada || ubicacionPorDefecto_(data.idProyecto, origen, sesion.email);
 
   const fila = construirFila_(hoja.headers, {
     'ID_Plan': ubicacion.idPlan,
@@ -2135,7 +2144,12 @@ function actualizarAcuerdoInterno_(sesion, idAcuerdo, datosEntrada) {
     if (data.descripcionAcuerdo !== undefined) cambios['Descripción_Acuerdo'] = validarDescripcion_(data.descripcionAcuerdo);
     if (data.prioridad !== undefined) { validarPrioridad_(String(data.prioridad).trim()); cambios['Prioridad'] = String(data.prioridad).trim(); }
     if (data.solicitantes !== undefined) cambios['Solicitantes'] = listaDesdeEntrada_(data.solicitantes).join(', ');
-    if (data.responsables !== undefined) cambios['Responsables'] = listaDesdeEntrada_(data.responsables).join(', ');
+    if (data.responsables !== undefined) {
+      const nuevos = listaDesdeEntrada_(data.responsables).join(', ');
+      // Sólo cuenta como cambio si el texto cambió: así editar una minuta no
+      // borra las asignaciones hechas desde el tablero.
+      if (nuevos !== valorCeldaComoTexto_(actual('Responsables'))) cambios['Responsables'] = nuevos;
+    }
     if (data.idProyecto !== undefined) {
       const nuevoProyecto = String(data.idProyecto || '').trim();
       if (nuevoProyecto !== valorCeldaComoTexto_(actual('ID_Proyecto'))) {

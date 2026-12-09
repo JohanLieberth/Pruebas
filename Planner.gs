@@ -225,7 +225,6 @@ function migrarAPlannerInterno_() {
     const col = columnaPorDefecto_(plan.ID_Plan, texto(fila, 'Origen'));
     fila[ix('ID_Plan')] = plan.ID_Plan;
     fila[ix('ID_Columna')] = col ? col.ID_Columna : '';
-    if (!texto(fila, 'Título')) fila[ix('Título')] = derivarTitulo_(texto(fila, 'Descripción_Acuerdo'));
     const clave = col ? col.ID_Columna : '';
     (porColumna[clave] = porColumna[clave] || []).push(i);
   });
@@ -695,4 +694,89 @@ function moverTarea_(idAcuerdo, destino) {
     tabla_(HOJAS.ACUERDOS).actualizar(actual._fila, { 'ID_Columna': idCol, 'Orden_Columna': orden, 'Fecha_Modificación': version });
     return { success: true, orden: orden, version: version };
   }, 10000);
+}
+
+// ==========================================
+// TABLERO: CREAR TAREAS Y ASIGNAR PERSONAS
+// ==========================================
+
+function crearTareaEnColumna_(idColumna, datos) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'crear tareas');
+  const d = datos || {};
+  const titulo = String(d.titulo || '').trim();
+  if (!titulo) throw new Error('La descripción o título de la tarea es obligatoria.');
+
+  return conBloqueo_(function () {
+    const col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', idColumna);
+    if (!col) throw new Error('Plan no encontrado o sin acceso.');
+    const plan = obtenerPlanAutorizado_(col.ID_Plan, sesion, false);
+    const hoy = hoyISO_();
+    const fechaLimite = d.fechaLimite ? validarFechaISO_(d.fechaLimite, 'fecha límite') : hoy;
+    const ss = getSpreadsheet_();
+    const r = crearAcuerdoInterno_({
+      origen: 'Individual',
+      titulo: titulo,
+      descripcionAcuerdo: titulo,
+      prioridad: d.prioridad || 'Media',
+      fechaLimite: fechaLimite,
+      fechaInicio: fechaLimite < hoy ? fechaLimite : hoy,
+      idProyecto: String(plan.Origen).trim() === 'Proyecto' ? plan.ID_Proyecto : '',
+      responsables: normalizarCorreo_(sesion.email),
+      subdireccionAsignada: []
+    }, sesion, ss, {
+      idPlan: plan.ID_Plan,
+      idColumna: col.ID_Columna,
+      orden: siguienteOrdenEnColumna_(col.ID_Columna)
+    });
+    return { success: true, idAcuerdo: r.idAcuerdo, message: 'Tarea creada.' };
+  }, 10000);
+}
+
+function usuariosActivosPorCorreo_() {
+  const mapa = {};
+  getSheetData_(HOJAS.USUARIOS).forEach(function (u) {
+    if (esUsuarioActivo_(u)) mapa[normalizarCorreo_(u.Correo)] = u;
+  });
+  return mapa;
+}
+
+function actualizarAsignados_(idAcuerdo, correos) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'asignar personas');
+  if (!Array.isArray(correos)) throw new Error('Lista de asignados no válida.');
+
+  return conBloqueo_(function () {
+    const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+    const activos = usuariosActivosPorCorreo_();
+    const lista = [];
+    correos.forEach(function (c) {
+      const n = normalizarCorreo_(c);
+      if (!n) return;
+      if (!activos[n]) throw new Error('"' + n + '" no es un usuario activo.');
+      if (lista.indexOf(n) === -1) lista.push(n);
+    });
+
+    const id = String(tarea.ID_Acuerdo).trim();
+    sincronizarAsignaciones_(id, lista, sesion.email);
+    const fila = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    tabla_(HOJAS.ACUERDOS).actualizar(fila._fila, {
+      'Responsables': lista.join(', '),
+      'Fecha_Modificación': formatDate_(new Date())
+    });
+    registrarComentario_(getSpreadsheet_(), id, sesion.email,
+      lista.length ? 'Asignados: ' + lista.join(', ') : 'Sin asignados', TIPOS_COMENTARIO.ASIGNACION);
+    return { success: true, message: 'Asignaciones actualizadas.' };
+  }, 10000);
+}
+
+/** Directorio mínimo de usuarios activos para elegir asignados. */
+function listarPersonasAsignables_() {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'asignar personas');
+  const activos = usuariosActivosPorCorreo_();
+  return Object.keys(activos).map(function (correo) {
+    const u = activos[correo];
+    return { correo: correo, nombre: String(u.Nombre || '').trim(), subdireccion: String(u.Subdirección || '').trim() };
+  }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
 }

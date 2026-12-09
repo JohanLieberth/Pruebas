@@ -63,7 +63,7 @@ test('cada tarea queda en la columna de su origen con título y orden por fecha'
   assert.equal(columna(sim, acuerdo(sim, 'ACU-IND-3').ID_Columna).Nombre, 'Acuerdos individuales');
   assert.equal(Number(acuerdo(sim, 'ACU-2').Orden_Columna), 1000, 'la fecha más próxima va primero');
   assert.equal(Number(acuerdo(sim, 'ACU-1').Orden_Columna), 2000);
-  assert.equal(acuerdo(sim, 'ACU-1').Título, 'Segundo por fecha');
+  assert.equal(acuerdo(sim, 'ACU-1').Título, '', 'el título derivado no se guarda');
 });
 
 test('responsables a asignaciones y sinResolver', () => {

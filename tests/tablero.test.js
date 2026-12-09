@@ -80,3 +80,101 @@ test('mover con versión desactualizada se rechaza', () => {
   h.datos.find(f => f[0] === ids[0])[h.datos[0].indexOf('Fecha_Modificación')] = '2000-01-01 00:00:00';
   assert.throws(() => sim.llamar('moverTarea', [ids[0], { idColumna: colMinuta, versionEsperada: '2026-01-01 00:00:00' }], tokens.admin), /Otra persona/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 2: crear tarea en columna, asignados y personas asignables
+// ---------------------------------------------------------------
+const filasHoja = (sim, nombre) => {
+  const [enc, ...resto] = sim.hoja(nombre).datos;
+  return resto.filter(f => f.some(v => v !== '')).map(f => Object.fromEntries(enc.map((h, i) => [h, f[i] === undefined ? '' : f[i]])));
+};
+
+test('crear tarea en columna queda al final, asignada al creador y en el proyecto del plan', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Obra' }], tokens.admin);
+  const plan = sim.llamar('listarPlanes', [], tokens.admin).find(p => p.ID_Proyecto === pr.idProyecto);
+  const col = sim.llamar('obtenerPlan', [plan.ID_Plan], tokens.admin).columnas[1].ID_Columna;
+  // El Operador B necesita ver el plan: se agrega su subdirección como miembro.
+  sim.llamar('actualizarMiembrosPlan', [plan.ID_Plan, [
+    { tipo: 'Usuario', valor: sim.propietario, rolPlan: 'Propietario' },
+    { tipo: 'Subdirección', valor: 'Subdirección de Servicios Internos', rolPlan: 'Miembro' }]], tokens.admin);
+  const r1 = sim.llamar('crearTareaEnColumna', [col, { titulo: 'Revisar planos', fechaLimite: '2030-01-10' }], tokens.operadorB);
+  const r2 = sim.llamar('crearTareaEnColumna', [col, { titulo: 'Licencia' }], tokens.operadorB);
+  const a1 = sim.llamar('obtenerAcuerdo', [r1.idAcuerdo], tokens.operadorB).acuerdo;
+  const a2 = sim.llamar('obtenerAcuerdo', [r2.idAcuerdo], tokens.operadorB).acuerdo;
+  assert.equal(a1.ID_Columna, col);
+  assert.equal(a1.ID_Proyecto, pr.idProyecto);
+  assert.equal(a1.Título, 'Revisar planos');
+  assert.equal(a1.Fecha_Límite, '2030-01-10');
+  assert.equal(a1.Subdirección_Asignada, 'Subdirección de Servicios Internos');
+  assert.ok(a2.Orden_Columna > a1.Orden_Columna);
+  sim.ctx.invalidarTodasLasTablas_();
+  assert.deepEqual(Array.from(sim.ctx.asignadosDe_(r1.idAcuerdo)), ['op.b@ejemplo.com']);
+});
+
+test('Jefatura y Lector no crean tareas; plan ajeno sin acceso', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'De B' }], tokens.operadorB);
+  const col = sim.llamar('obtenerPlan', [idPlan], tokens.operadorB).columnas[0].ID_Columna;
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'x' }], tokens.jefatura), /permisos/);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'x' }], tokens.lector), /permisos/);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'x' }], tokens.operadorA), /sin acceso/);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: '  ' }], tokens.operadorB), /obligatoria/);
+});
+
+test('actualizarAsignados reemplaza, actualiza Responsables y registra evento', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com' });
+  sim.llamar('actualizarAsignados', [id, ['op.a@ejemplo.com', 'jef@ejemplo.com']], tokens.operadorB);
+  const det = sim.llamar('obtenerAcuerdo', [id], tokens.admin);
+  assert.equal(det.acuerdo.Responsables, 'op.a@ejemplo.com, jef@ejemplo.com');
+  assert.deepEqual(filasHoja(sim, 'Asignaciones').filter(a => a.ID_Acuerdo === id).map(a => a.Correo), ['op.a@ejemplo.com', 'jef@ejemplo.com']);
+  const ev = det.comentarios.find(c => c.Tipo === 'Evento_Asignacion');
+  assert.match(ev.Comentario, /op\.a@ejemplo\.com, jef@ejemplo\.com/);
+  assert.equal(sim.correos.filter(c => /asign/i.test(c.subject)).length, 0, 'no se envía correo al asignar');
+});
+
+test('asignar a inactivo o inexistente se rechaza; vaciar se permite', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com' });
+  sim.llamar('guardarUsuario', [{ correo: 'lector@ejemplo.com', nombre: 'Lector', rol: 'Lector', subdireccion: 'Subdirección de Recursos Humanos', activo: 'No' }], tokens.admin);
+  assert.throws(() => sim.llamar('actualizarAsignados', [id, ['lector@ejemplo.com']], tokens.admin), /no es un usuario activo/);
+  assert.throws(() => sim.llamar('actualizarAsignados', [id, ['nadie@ejemplo.com']], tokens.admin), /no es un usuario activo/);
+  assert.throws(() => sim.llamar('actualizarAsignados', [id, 'op.a@ejemplo.com'], tokens.admin), /Lista/);
+  assert.equal(sim.llamar('actualizarAsignados', [id, []], tokens.admin).success, true);
+  assert.equal(filasHoja(sim, 'Asignaciones').filter(a => a.ID_Acuerdo === id).length, 0);
+  assert.throws(() => sim.llamar('actualizarAsignados', [id, []], tokens.jefatura), /permisos/);
+});
+
+test('listarPersonasAsignables sólo activos, sin hash, prohibido a Jefatura y Lector', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  sim.llamar('guardarUsuario', [{ correo: 'jef@ejemplo.com', nombre: 'Jefa', rol: 'Jefatura', subdireccion: 'Subdirección de Recursos Humanos', activo: 'No' }], tokens.admin);
+  const lista = sim.llamar('listarPersonasAsignables', [], tokens.operadorA);
+  assert.ok(lista.some(p => p.correo === 'op.b@ejemplo.com' && p.nombre === 'Operador B' && p.subdireccion === 'Subdirección de Servicios Internos'));
+  assert.ok(!lista.some(p => p.correo === 'jef@ejemplo.com'));
+  assert.ok(!JSON.stringify(lista).includes('sha256$'));
+  assert.deepEqual(Object.keys(lista[0]).sort(), ['correo', 'nombre', 'subdireccion']);
+  assert.throws(() => sim.llamar('listarPersonasAsignables', [], tokens.lector), /permisos/);
+});
+
+test('título derivado no se guarda y sigue la descripción', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens, { descripcionAcuerdo: 'Primera versión' });
+  const hoja = sim.hoja('Acuerdos');
+  assert.equal(hoja.datos.find(f => f[0] === id)[hoja.datos[0].indexOf('Título')], '');
+  sim.llamar('actualizarAcuerdo', [id, { descripcionAcuerdo: 'Segunda versión' }], tokens.admin);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.admin).acuerdo.Título, 'Segunda versión');
+});
+
+test('editar minuta sin cambiar responsables conserva asignaciones hechas en el tablero', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const m = sim.llamar('crearMinuta', [{ nombreReunion: 'C', asistencia: [], ordenDelDia: [],
+    acuerdos: [{ descripcionAcuerdo: 'A', prioridad: 'Media', responsables: 'op.b@ejemplo.com', subdireccionAsignada: 'Subdirección de Servicios Internos' }] }], tokens.admin);
+  const acu = sim.llamar('listarAcuerdos', [{ folioMinuta: m.folio }], tokens.admin)[0];
+  sim.llamar('actualizarAsignados', [acu.ID_Acuerdo, ['op.b@ejemplo.com', 'op.a@ejemplo.com']], tokens.admin);
+  // El formulario de minuta reenvía los responsables tal como los tiene (texto actual).
+  const actual = sim.llamar('obtenerAcuerdo', [acu.ID_Acuerdo], tokens.admin).acuerdo.Responsables;
+  sim.llamar('actualizarMinuta', [m.folio, { acuerdos: [{ idAcuerdo: acu.ID_Acuerdo, descripcionAcuerdo: 'A', prioridad: 'Media', responsables: actual }] }], tokens.admin);
+  assert.deepEqual(filasHoja(sim, 'Asignaciones').filter(a => a.ID_Acuerdo === acu.ID_Acuerdo).map(a => a.Correo).sort(), ['op.a@ejemplo.com', 'op.b@ejemplo.com']);
+  assert.ok(!sim.llamar('obtenerAcuerdo', [acu.ID_Acuerdo], tokens.admin).comentarios.some(c => c.Tipo === 'Evento_Asignacion' && /^Asignados: op\.b@ejemplo\.com$/.test(c.Comentario)));
+});
