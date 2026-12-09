@@ -1,0 +1,167 @@
+<!-- JAVASCRIPTPLANNER.HTML -->
+<script>
+  // ==========================================
+  // PLANNER: planes, tablero y mis tareas
+  // Usa html`...`, js(), esc(), crudo(), API, mostrarToast, navegarA de JavaScript.html
+  // ==========================================
+  const PALETA_COLORES_UI = ['#2b4c7e', '#198754', '#0d6efd', '#6f42c1', '#d63384', '#fd7e14', '#ffc107', '#20c997'];
+  let PLAN_ACTUAL = null;
+  let PERSONAS_CACHE = null;
+
+  function vistaInicioPorRol(rol) {
+    return (rol === 'Operador' || rol === 'Jefatura') ? 'mis-tareas' : 'planes';
+  }
+
+  function colorSeguro(color) {
+    return PALETA_COLORES_UI.includes(color) ? color : PALETA_COLORES_UI[0];
+  }
+
+  // ---------- PLANES ----------
+  function cargarPlanes() {
+    const incluir = !!(document.getElementById('planes-mostrar-archivados') || {}).checked;
+    showSpinner('Cargando planes...');
+    API
+      .withSuccessHandler(function(planes) { hideSpinner(); renderizarPlanes(planes || []); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar planes', true); })
+      .listarPlanes({ incluirArchivados: incluir });
+  }
+
+  function puedeEditarPlanUI(p) {
+    return CURRENT_USER.rol === 'Administrador' || (p.rol === 'Propietario' && CURRENT_USER.rol !== 'Lector');
+  }
+
+  function renderizarPlanes(planes) {
+    const cont = document.getElementById('contenedor-planes');
+    if (!planes.length) {
+      cont.innerHTML = '<div class="col-12 text-center text-muted py-5">No hay planes para mostrar.</div>';
+      return;
+    }
+    cont.innerHTML = html`${planes.map(p => {
+      const pct = p.totalTareas ? Math.round((p.cumplidas * 100) / p.totalTareas) : 0;
+      const archivado = p.Estatus === 'Archivado';
+      return html`
+        <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+          <div class="card tarjeta-plan h-100 border-0 shadow-sm" style="border-left: 6px solid ${colorSeguro(p.Color)} !important;">
+            <div class="card-body d-flex flex-column">
+              <div class="d-flex justify-content-between align-items-start mb-1">
+                <h6 class="fw-bold mb-0 text-break">${p.Nombre}</h6>
+                ${archivado ? crudo('<span class="badge bg-secondary">Archivado</span>') : ''}
+              </div>
+              <p class="text-muted small mb-2 text-break">${p.Descripción || ''}</p>
+              <div class="progress mb-2" style="height: 8px;" title="${pct}% cumplidas">
+                <div class="progress-bar bg-success" style="width: ${pct}%"></div>
+              </div>
+              <div class="d-flex justify-content-between small mb-3">
+                <span>${pct}% cumplidas · ${p.totalTareas} tareas</span>
+                ${p.vencidas ? html`<span class="text-danger fw-semibold">${p.vencidas} vencidas</span>` : ''}
+              </div>
+              <div class="mt-auto d-flex gap-2">
+                <button class="btn btn-primary-custom btn-sm rounded-pill px-3 btn-abrir-plan" onclick="navegarA('plan', ${js(p.ID_Plan)})">Abrir</button>
+                ${puedeEditarPlanUI(p) ? html`
+                  <button class="btn btn-outline-primary btn-sm rounded-circle btn-editar-plan" title="Editar" onclick="abrirModalPlan(${js(p.ID_Plan)})"><i class="bi bi-pencil"></i></button>
+                  ${p.Origen === 'Sistema' ? '' : html`<button class="btn btn-outline-secondary btn-sm rounded-circle" title="${archivado ? 'Reactivar' : 'Archivar'}" onclick="archivarPlanUI(${js(p.ID_Plan)}, ${archivado ? crudo('false') : crudo('true')})"><i class="bi ${archivado ? 'bi-box-arrow-up' : 'bi-archive'}"></i></button>`}
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    })}`;
+    window.__PLANES_LISTADOS = planes;
+  }
+
+  function poblarPaleta(seleccionado) {
+    const cont = document.getElementById('plan-paleta');
+    cont.innerHTML = html`${PALETA_COLORES_UI.map((c, i) => html`
+      <label class="opcion-color" title="${c}">
+        <input type="radio" name="plan-color" value="${c}" ${c === (seleccionado || PALETA_COLORES_UI[0]) ? crudo('checked') : ''} class="visually-hidden">
+        <span class="muestra-color" style="background:${c}"></span>
+      </label>`)}`;
+  }
+
+  function abrirModalPlan(idPlan) {
+    const p = idPlan ? (window.__PLANES_LISTADOS || []).find(x => x.ID_Plan === idPlan) : null;
+    document.getElementById('plan-id').value = p ? p.ID_Plan : '';
+    document.getElementById('plan-nombre').value = p ? p.Nombre : '';
+    document.getElementById('plan-descripcion').value = p ? (p.Descripción || '') : '';
+    document.getElementById('modalPlanTitle').innerText = p ? 'Editar plan' : 'Nuevo plan';
+    poblarPaleta(p ? p.Color : null);
+    const vincular = document.getElementById('plan-vincular-contenedor');
+    vincular.classList.toggle('d-none', !!p || CURRENT_USER.rol !== 'Administrador');
+    document.getElementById('plan-vincular-proyecto').checked = false;
+    new bootstrap.Modal(document.getElementById('modalPlan')).show();
+  }
+
+  function guardarPlanModal() {
+    const id = document.getElementById('plan-id').value;
+    const sel = document.querySelector('input[name="plan-color"]:checked');
+    const datos = {
+      nombre: document.getElementById('plan-nombre').value.trim(),
+      descripcion: document.getElementById('plan-descripcion').value.trim(),
+      color: sel ? sel.value : PALETA_COLORES_UI[0]
+    };
+    const cerrar = function(res) {
+      hideSpinner();
+      const inst = bootstrap.Modal.getInstance(document.getElementById('modalPlan'));
+      if (inst) inst.hide();
+      mostrarToast((res && res.message) || 'Plan guardado');
+      cargarPlanes();
+    };
+    const fallo = function(err) { hideSpinner(); mostrarToast(err.message || 'Error al guardar el plan', true); };
+    showSpinner('Guardando plan...');
+
+    if (id) {
+      API.withSuccessHandler(cerrar).withFailureHandler(fallo).actualizarPlan(id, datos);
+    } else if (document.getElementById('plan-vincular-proyecto').checked) {
+      // El plan de proyecto se crea junto con el proyecto; luego se le aplica el color.
+      API.withSuccessHandler(function(r) {
+        API.withSuccessHandler(function(planes) {
+          const plan = (planes || []).find(x => x.ID_Proyecto === r.idProyecto);
+          if (plan && datos.color !== PALETA_COLORES_UI[0]) {
+            API.withSuccessHandler(cerrar).withFailureHandler(fallo).actualizarPlan(plan.ID_Plan, { color: datos.color });
+          } else {
+            cerrar(r);
+          }
+        }).withFailureHandler(fallo).listarPlanes({});
+      }).withFailureHandler(fallo).crearProyecto({ nombreProyecto: datos.nombre, descripcion: datos.descripcion });
+    } else {
+      API.withSuccessHandler(cerrar).withFailureHandler(fallo).crearPlan(datos);
+    }
+  }
+
+  function archivarPlanUI(idPlan, archivar) {
+    if (archivar && !confirm('¿Archivar este plan? Dejará de mostrarse en la lista.')) return;
+    showSpinner(archivar ? 'Archivando...' : 'Reactivando...');
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); mostrarToast(r.message); cargarPlanes(); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error', true); })
+      .archivarPlan(idPlan, archivar);
+  }
+
+  // ---------- TABLERO ----------
+  function cargarPlan(idPlan) {
+    showSpinner('Cargando tablero...');
+    API
+      .withSuccessHandler(function(datos) { hideSpinner(); PLAN_ACTUAL = datos; renderizarTablero(datos); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar el plan', true); navegarA('planes'); })
+      .obtenerPlan(idPlan);
+  }
+
+  function renderizarTablero(datos) {
+    document.getElementById('tablero-nombre').innerText = datos.plan.Nombre || '';
+    document.getElementById('tablero-descripcion').innerText = datos.plan.Descripción || '';
+    document.getElementById('tablero-color').style.background = colorSeguro(datos.plan.Color);
+  }
+
+  // ---------- MIS TAREAS ----------
+  function cargarMisTareas() {
+    showSpinner('Cargando mis tareas...');
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); renderizarMisTareas(r || { asignadas: [], deMiArea: [] }); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar mis tareas', true); })
+      .listarMisTareas();
+  }
+
+  function renderizarMisTareas(r) {
+    document.getElementById('contenedor-mis-tareas').innerHTML = '';
+  }
+</script>

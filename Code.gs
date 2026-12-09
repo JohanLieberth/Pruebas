@@ -57,7 +57,8 @@ const TIPOS_COMENTARIO = {
   PRORROGA: 'Evento_Prorroga',
   ASIGNACION: 'Evento_Asignacion'
 };
-const ARCHIVOS_HTML_PERMITIDOS = ['Styles', 'Dashboard', 'Proyectos', 'Minutas', 'Acuerdos', 'DetalleAcuerdo', 'Usuarios', 'Catalogos', 'Login', 'JavaScript'];
+const ARCHIVOS_HTML_PERMITIDOS = ['Styles', 'Dashboard', 'Proyectos', 'Minutas', 'Acuerdos', 'DetalleAcuerdo', 'Usuarios', 'Catalogos', 'Login', 'JavaScript',
+  'MisTareas', 'Planes', 'Tablero', 'JavaScriptPlanner'];
 
 const HOJAS = {
   HOJA1: 'Hoja 1',

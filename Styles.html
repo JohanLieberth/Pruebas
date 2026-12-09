@@ -147,4 +147,25 @@
     justify-content: center;
     align-items: center;
   }
+
+  /* ---------- Planner ---------- */
+  .tarjeta-plan { transition: box-shadow .15s ease; }
+  .tarjeta-plan:hover { box-shadow: 0 .5rem 1rem rgba(0,0,0,.1) !important; }
+  .opcion-color { cursor: pointer; }
+  .muestra-color { display: inline-block; width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; }
+  .opcion-color input:checked + .muestra-color { border-color: #212529; }
+  .opcion-color input:focus-visible + .muestra-color { outline: 2px solid #0d6efd; outline-offset: 2px; }
+  .punto-color { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
+  .tablero { overflow-x: auto; align-items: flex-start; min-height: 60vh; }
+  .columna-tablero { flex: 0 0 290px; background: #eef1f6; border-radius: var(--border-radius); padding: .6rem; max-height: 75vh; display: flex; flex-direction: column; }
+  .columna-tablero .lista-tarjetas { overflow-y: auto; min-height: 40px; flex: 1 1 auto; }
+  .tarjeta-tarea { background: #fff; border-radius: .4rem; padding: .6rem .7rem; margin-bottom: .5rem; box-shadow: var(--card-shadow); cursor: pointer; border-left: 4px solid transparent; }
+  .tarjeta-tarea:hover { box-shadow: 0 .25rem .6rem rgba(0,0,0,.12); }
+  .tarjeta-tarea.vencida .fecha-tarea { color: #dc3545; font-weight: 600; }
+  .tarjeta-tarea.sortable-ghost { opacity: .4; }
+  .iniciales { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--secondary-color); color: #fff; font-size: .65rem; font-weight: 600; margin-left: -6px; border: 2px solid #fff; }
+  .iniciales:first-child { margin-left: 0; }
+  .encabezado-columna { cursor: default; }
+  .encabezado-columna.arrastrable { cursor: grab; }
+  .grupo-mis-tareas .list-group-item { border-left: 4px solid transparent; }
 </style>

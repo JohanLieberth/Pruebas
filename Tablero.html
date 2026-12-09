@@ -1,0 +1,19 @@
+<!-- TABLERO.HTML -->
+<div id="view-plan" class="app-view d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <button class="btn btn-outline-secondary btn-sm mb-2 rounded-pill px-3" onclick="navegarA('planes');">
+        <i class="bi bi-arrow-left me-1"></i> Planes
+      </button>
+      <h3 class="fw-bold mb-1 d-flex align-items-center gap-2">
+        <span class="punto-color" id="tablero-color"></span><span id="tablero-nombre"></span>
+      </h3>
+      <p class="text-muted small mb-0" id="tablero-descripcion"></p>
+    </div>
+    <div class="d-flex gap-2" id="tablero-acciones"></div>
+  </div>
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><span class="nav-link active"><i class="bi bi-kanban me-1"></i>Tablero</span></li>
+  </ul>
+  <div class="tablero d-flex gap-3 pb-3" id="contenedor-tablero"></div>
+</div>

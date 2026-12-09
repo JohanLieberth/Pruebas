@@ -278,7 +278,7 @@
     aplicarPermisosRolUI();
     cargarCatalogosGlobales();
     cargarProyectosGlobales();
-    navegarA('dashboard');
+    navegarA(vistaInicioPorRol(CURRENT_USER.rol));
   }
 
   function cargarProyectosGlobales() {
@@ -303,16 +303,8 @@
       }
     });
 
-    const navProyectos = document.getElementById('nav-item-proyectos');
     const navMinutas = document.getElementById('nav-item-minutas');
-
-    if (rol === 'Operador' || rol === 'Jefatura') {
-      if (navProyectos) navProyectos.classList.add('d-none');
-      if (navMinutas) navMinutas.classList.add('d-none');
-    } else {
-      if (navProyectos) navProyectos.classList.remove('d-none');
-      if (navMinutas) navMinutas.classList.remove('d-none');
-    }
+    if (navMinutas) navMinutas.classList.toggle('d-none', rol === 'Operador' || rol === 'Jefatura');
 
     const elementosOperadorAdmin = document.querySelectorAll('.sol-operador-admin');
     elementosOperadorAdmin.forEach(el => {
@@ -355,7 +347,7 @@
       targetView.classList.remove('d-none');
     }
 
-    const targetNav = document.getElementById(`nav-${vistaId}`);
+    const targetNav = document.getElementById(`nav-${vistaId === 'plan' ? 'planes' : vistaId}`);
     if (targetNav) {
       targetNav.classList.add('active');
     }
@@ -374,6 +366,12 @@
       cargarUsuarios();
     } else if (vistaId === 'catalogos') {
       cargarCatalogosVista();
+    } else if (vistaId === 'planes') {
+      cargarPlanes();
+    } else if (vistaId === 'plan' && parametro) {
+      cargarPlan(parametro);
+    } else if (vistaId === 'mis-tareas') {
+      cargarMisTareas();
     }
 
     const navCollapse = document.getElementById('navbarMain');

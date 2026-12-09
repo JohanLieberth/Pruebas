@@ -36,14 +36,14 @@
 
         <div class="collapse navbar-collapse" id="navbarMain">
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-            <li class="nav-item" id="nav-item-dashboard">
-              <a class="nav-link nav-btn" id="nav-dashboard" href="#" onclick="navegarA('dashboard'); return false;">
-                <i class="bi bi-speedometer2 me-1"></i> Dashboard
+            <li class="nav-item" id="nav-item-mis-tareas">
+              <a class="nav-link nav-btn" id="nav-mis-tareas" href="#" onclick="navegarA('mis-tareas'); return false;">
+                <i class="bi bi-person-check me-1"></i> Mis tareas
               </a>
             </li>
-            <li class="nav-item" id="nav-item-proyectos">
-              <a class="nav-link nav-btn" id="nav-proyectos" href="#" onclick="navegarA('proyectos'); return false;">
-                <i class="bi bi-folder2-open me-1"></i> Proyectos
+            <li class="nav-item" id="nav-item-planes">
+              <a class="nav-link nav-btn" id="nav-planes" href="#" onclick="navegarA('planes'); return false;">
+                <i class="bi bi-kanban me-1"></i> Planes
               </a>
             </li>
             <li class="nav-item" id="nav-item-minutas">
@@ -51,9 +51,9 @@
                 <i class="bi bi-journal-text me-1"></i> Minutas
               </a>
             </li>
-            <li class="nav-item" id="nav-item-acuerdos">
-              <a class="nav-link nav-btn" id="nav-acuerdos" href="#" onclick="navegarA('acuerdos'); return false;">
-                <i class="bi bi-list-check me-1"></i> Acuerdos
+            <li class="nav-item" id="nav-item-dashboard">
+              <a class="nav-link nav-btn" id="nav-dashboard" href="#" onclick="navegarA('dashboard'); return false;">
+                <i class="bi bi-bar-chart-line me-1"></i> Gráficos
               </a>
             </li>
             <li class="nav-item" id="nav-item-usuarios">
@@ -96,6 +96,9 @@
     <main class="container-fluid py-4 px-3 px-lg-4 flex-grow-1">
       <div id="view-container">
         <!-- Vistas parciales inyectadas dinámicamente -->
+        <?!= include('MisTareas'); ?>
+        <?!= include('Planes'); ?>
+        <?!= include('Tablero'); ?>
         <?!= include('Dashboard'); ?>
         <?!= include('Proyectos'); ?>
         <?!= include('Minutas'); ?>
@@ -120,6 +123,8 @@
   <!-- Scripts Globales -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" integrity="sha384-HZZ/fukV+9G8gwTNjN7zQDG0Sp7MsZy5DDN6VfY3Be7V9dvQpEpR2jF2HlyFUUjU" crossorigin="anonymous"></script>
   <?!= include('JavaScript'); ?>
+  <?!= include('JavaScriptPlanner'); ?>
 </body>
 </html>
