@@ -91,3 +91,106 @@ test('recordatorio incluye asignados', () => {
   sim.llamar('enviarRecordatorioManualAcuerdo', [id], tokens.admin);
   assert.match(sim.correos[0].to, /lector@ejemplo\.com/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 4: plan y columna automáticos
+// ---------------------------------------------------------------
+function filasComoObjetos(hoja) {
+  const [enc, ...filas] = hoja.datos;
+  return filas.filter(f => f.some(v => v !== '')).map(f => Object.fromEntries(enc.map((h, i) => [h, f[i] === undefined ? '' : f[i]])));
+}
+
+test('crear proyecto crea su plan con dos columnas y propietario', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const r = sim.llamar('crearProyecto', [{ nombreProyecto: 'Modernización', descripcion: 'TI' }], tokens.admin);
+  const planes = filasComoObjetos(sim.hoja('Planes')).filter(p => p.ID_Proyecto === r.idProyecto);
+  assert.equal(planes.length, 1);
+  assert.equal(planes[0].Nombre, 'Modernización');
+  assert.equal(planes[0].Origen, 'Proyecto');
+  assert.equal(planes[0].Estatus, 'Activo');
+  const cols = filasComoObjetos(sim.hoja('Columnas')).filter(c => c.ID_Plan === planes[0].ID_Plan);
+  assert.deepEqual(cols.map(c => [c.Nombre, Number(c.Orden)]), [['Acuerdos de minuta', 1000], ['Acuerdos individuales', 2000]]);
+  const miembros = filasComoObjetos(sim.hoja('Miembros_Plan')).filter(m => m.ID_Plan === planes[0].ID_Plan);
+  assert.deepEqual(miembros.map(m => [m.Tipo, m.Valor, m.Rol_Plan]), [['Usuario', sim.propietario, 'Propietario']]);
+});
+
+test('acuerdo individual sin proyecto cae en "Acuerdos sin proyecto" con orden 1000, 2000', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id1 = crearAcuerdoAdmin(sim, tokens);
+  const id2 = crearAcuerdoAdmin(sim, tokens);
+  const a1 = sim.llamar('obtenerAcuerdo', [id1], tokens.admin).acuerdo;
+  const a2 = sim.llamar('obtenerAcuerdo', [id2], tokens.admin).acuerdo;
+  const plan = filasComoObjetos(sim.hoja('Planes')).find(p => p.ID_Plan === a1.ID_Plan);
+  assert.equal(plan.Nombre, 'Acuerdos sin proyecto');
+  const col = filasComoObjetos(sim.hoja('Columnas')).find(c => c.ID_Columna === a1.ID_Columna);
+  assert.equal(col.Nombre, 'Acuerdos individuales');
+  assert.equal(a1.Orden_Columna, 1000);
+  assert.equal(a2.Orden_Columna, 2000);
+  assert.equal(a2.ID_Plan, a1.ID_Plan);
+});
+
+test('acuerdo de minuta con proyecto cae en el plan del proyecto / "Acuerdos de minuta"', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Obra' }], tokens.admin);
+  const m = sim.llamar('crearMinuta', [{ idProyecto: pr.idProyecto, nombreReunion: 'Comité', asistencia: [], ordenDelDia: [],
+    acuerdos: [{ descripcionAcuerdo: 'A1', prioridad: 'Media' }, { descripcionAcuerdo: 'A2', prioridad: 'Media' }] }], tokens.admin);
+  const acus = sim.llamar('listarAcuerdos', [{ folioMinuta: m.folio }], tokens.admin);
+  const plan = filasComoObjetos(sim.hoja('Planes')).find(p => p.ID_Proyecto === pr.idProyecto);
+  assert.ok(acus.every(a => a.ID_Plan === plan.ID_Plan));
+  const col = filasComoObjetos(sim.hoja('Columnas')).find(c => c.ID_Columna === acus[0].ID_Columna);
+  assert.equal(col.Nombre, 'Acuerdos de minuta');
+  assert.deepEqual(acus.map(a => a.Orden_Columna).sort(), [1000, 2000]);
+});
+
+test('asegurarPlanParaProyecto_ es idempotente', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Obra' }], tokens.admin);
+  sim.ctx.invalidarTodasLasTablas_();
+  sim.ctx.asegurarPlanParaProyecto_(pr.idProyecto, sim.propietario);
+  sim.ctx.invalidarTodasLasTablas_();
+  sim.ctx.asegurarPlanParaProyecto_(pr.idProyecto, sim.propietario);
+  const planes = filasComoObjetos(sim.hoja('Planes')).filter(p => p.ID_Proyecto === pr.idProyecto);
+  assert.equal(planes.length, 1);
+  assert.equal(filasComoObjetos(sim.hoja('Columnas')).filter(c => c.ID_Plan === planes[0].ID_Plan).length, 2);
+});
+
+test('derivarTitulo_ corta en palabra completa', () => {
+  const sim = crearSimulador();
+  const largo = 'Revisar los contratos de mantenimiento vehicular de la central y preparar el informe trimestral para Dirección';
+  const t = sim.ctx.derivarTitulo_(largo);
+  assert.ok(t.length <= 80, t.length);
+  assert.ok(largo.startsWith(t));
+  assert.equal(largo[t.length], ' ');
+  assert.equal(sim.ctx.derivarTitulo_('Corto'), 'Corto');
+  assert.equal(sim.ctx.derivarTitulo_('x'.repeat(100)).length, 80);
+});
+
+test('título mayor a 120 se rechaza; título se guarda y se presenta', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  assert.throws(() => crearAcuerdoAdmin(sim, tokens, { titulo: 'a'.repeat(121) }), /120 caracteres/);
+  const id = crearAcuerdoAdmin(sim, tokens, { titulo: 'Contratos 2027' });
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.admin).acuerdo.Título, 'Contratos 2027');
+  const id2 = crearAcuerdoAdmin(sim, tokens, { descripcionAcuerdo: 'Sin título explícito' });
+  assert.equal(sim.llamar('obtenerAcuerdo', [id2], tokens.admin).acuerdo.Título, 'Sin título explícito');
+});
+
+test('cambiar ID_Proyecto mueve la tarea al plan del nuevo proyecto', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens);
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Destino' }], tokens.admin);
+  sim.llamar('actualizarAcuerdo', [id, { idProyecto: pr.idProyecto }], tokens.admin);
+  const a = sim.llamar('obtenerAcuerdo', [id], tokens.admin).acuerdo;
+  const plan = filasComoObjetos(sim.hoja('Planes')).find(p => p.ID_Proyecto === pr.idProyecto);
+  assert.equal(a.ID_Plan, plan.ID_Plan);
+  const col = filasComoObjetos(sim.hoja('Columnas')).find(c => c.ID_Columna === a.ID_Columna);
+  assert.equal(col.Nombre, 'Acuerdos individuales');
+});
+
+test('actualizar proyecto sincroniza el nombre de su plan', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const pr = sim.llamar('crearProyecto', [{ nombreProyecto: 'Viejo' }], tokens.admin);
+  sim.llamar('actualizarProyecto', [pr.idProyecto, { nombreProyecto: 'Nuevo', descripcion: 'd' }], tokens.admin);
+  const plan = filasComoObjetos(sim.hoja('Planes')).find(p => p.ID_Proyecto === pr.idProyecto);
+  assert.equal(plan.Nombre, 'Nuevo');
+  assert.equal(plan.Descripción, 'd');
+});

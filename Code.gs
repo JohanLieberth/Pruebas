@@ -1243,6 +1243,10 @@ function presentarAcuerdo_(a) {
   const avance = parseInt(a.Avance, 10);
   o.Avance = isNaN(avance) ? (String(a.Estatus).trim() === ESTATUS.CUMPLIDO ? 100 : 0) : avance;
   o.Version = String(a.Fecha_Modificación || '');
+  o.Título = String(a.Título || '').trim() || derivarTitulo_(a.Descripción_Acuerdo);
+  o.ID_Plan = String(a.ID_Plan || '');
+  o.ID_Columna = String(a.ID_Columna || '');
+  o.Orden_Columna = Number(a.Orden_Columna) || 0;
   return o;
 }
 
@@ -1382,6 +1386,8 @@ function crearProyecto_(data) {
     ];
 
     sheet.appendRow(sanearFila_(newRow));
+    invalidarTabla_(HOJAS.PROYECTOS);
+    asegurarPlanParaProyecto_(idP, sesion.email);
     return { success: true, idProyecto: idP, message: 'Proyecto creado correctamente.' };
   }, 10000);
 }
@@ -1432,6 +1438,8 @@ function actualizarProyecto_(idProyecto, data) {
       }
     }
 
+    invalidarTabla_(HOJAS.PROYECTOS);
+    sincronizarPlanDeProyecto_(idProyecto, data.nombreProyecto, data.descripcion);
     return { success: true, message: 'Proyecto actualizado correctamente.' };
   }, 10000);
 }
@@ -1951,6 +1959,7 @@ function crearAcuerdoInterno_(data, sesion, ss) {
   const now = formatDate_(new Date());
 
   const descripcion = validarDescripcion_(data.descripcionAcuerdo);
+  const titulo = validarTitulo_(data.titulo) || derivarTitulo_(descripcion);
   const tipo = String(data.tipo || 'Acuerdo').trim();
   validarTipoAcuerdo_(tipo);
   const prioridad = String(data.prioridad || 'Media').trim();
@@ -1982,7 +1991,13 @@ function crearAcuerdoInterno_(data, sesion, ss) {
     jefAsignadasStr = jefaturasValidas_(data.jefaturasAsignadas, subAsignadaStr).join(', ');
   }
 
+  const ubicacion = ubicacionPorDefecto_(data.idProyecto, origen, sesion.email);
+
   const fila = construirFila_(hoja.headers, {
+    'ID_Plan': ubicacion.idPlan,
+    'ID_Columna': ubicacion.idColumna,
+    'Orden_Columna': ubicacion.orden,
+    'Título': titulo,
     'ID_Acuerdo': idAcuerdo,
     'Folio_Minuta': origen === 'Minuta' ? (data.folioMinuta || '') : '',
     'Tipo': tipo,
@@ -2078,7 +2093,17 @@ function actualizarAcuerdoInterno_(sesion, idAcuerdo, datosEntrada) {
     if (data.prioridad !== undefined) { validarPrioridad_(String(data.prioridad).trim()); cambios['Prioridad'] = String(data.prioridad).trim(); }
     if (data.solicitantes !== undefined) cambios['Solicitantes'] = listaDesdeEntrada_(data.solicitantes).join(', ');
     if (data.responsables !== undefined) cambios['Responsables'] = listaDesdeEntrada_(data.responsables).join(', ');
-    if (data.idProyecto !== undefined) cambios['ID_Proyecto'] = String(data.idProyecto || '').trim();
+    if (data.idProyecto !== undefined) {
+      const nuevoProyecto = String(data.idProyecto || '').trim();
+      if (nuevoProyecto !== valorCeldaComoTexto_(actual('ID_Proyecto'))) {
+        cambios['ID_Proyecto'] = nuevoProyecto;
+        const ubicacion = ubicacionPorDefecto_(nuevoProyecto, valorCeldaComoTexto_(actual('Origen')), sesion.email);
+        cambios['ID_Plan'] = ubicacion.idPlan;
+        cambios['ID_Columna'] = ubicacion.idColumna;
+        cambios['Orden_Columna'] = ubicacion.orden;
+      }
+    }
+    if (data.titulo !== undefined) cambios['Título'] = validarTitulo_(data.titulo);
     if (data.fechaInicio !== undefined && data.fechaInicio !== '') cambios['Fecha_Inicio'] = validarFechaISO_(data.fechaInicio, 'fecha de inicio');
 
     if (data.fechaLimite !== undefined && data.fechaLimite !== '') {
