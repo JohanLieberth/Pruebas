@@ -180,8 +180,16 @@ function crearSimulador(opciones) {
   };
 
   vm.createContext(contexto);
-  const codigo = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
-  vm.runInContext(codigo, contexto, { filename: 'Code.gs' });
+  // Igual que Apps Script: todos los .gs comparten el ámbito global. Code.gs
+  // primero (define constantes), luego el resto en orden alfabético.
+  const raiz = path.join(__dirname, '..');
+  const archivos = ['Code.gs'].concat(fs.readdirSync(raiz).filter(f => f.endsWith('.gs') && f !== 'Code.gs').sort());
+  let codigo = '';
+  archivos.forEach(f => {
+    const fuente = fs.readFileSync(path.join(raiz, f), 'utf8');
+    vm.runInContext(fuente, contexto, { filename: f });
+    codigo += '\n' + fuente;
+  });
 
   sim.ctx = contexto;
   sim.comoEditor = () => { sim.usuarioActivo = op.propietario; };

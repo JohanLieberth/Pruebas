@@ -361,6 +361,9 @@ function asegurarColumnas_(sheet, requeridos) {
 
 /** Obtiene una hoja garantizando las columnas definidas en ENCABEZADOS. */
 function obtenerHoja_(ss, nombreHoja) {
+  // Quien pide la hoja por aquí suele ir a escribir: la caché de lectura
+  // de Repositorio.gs para esa hoja deja de ser confiable.
+  if (typeof invalidarTabla_ === 'function') invalidarTabla_(nombreHoja);
   const sheet = ss.getSheetByName(nombreHoja);
   if (!sheet) throw new Error('La hoja "' + nombreHoja + '" no existe. Ejecute setup() desde el editor.');
   const headers = asegurarColumnas_(sheet, ENCABEZADOS[nombreHoja] || []);
