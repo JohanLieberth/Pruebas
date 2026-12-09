@@ -345,8 +345,8 @@ function tareasVisiblesPorPlan_(sesion) {
   return grupos;
 }
 
-function tareasVisiblesDelPlan_(idPlan, sesion) {
-  return (tareasVisiblesPorPlan_(sesion)[idPlan] || []).map(function (a) {
+function tareasVisiblesDelPlan_(idPlan, sesion, grupos) {
+  return ((grupos || tareasVisiblesPorPlan_(sesion))[idPlan] || []).map(function (a) {
     const o = limpiarFila_(presentarAcuerdo_(a));
     o.Asignados = asignadosDe_(a.ID_Acuerdo);
     return o;
@@ -415,14 +415,16 @@ function listarPlanes_(filtros) {
 
 function obtenerPlan_(idPlan) {
   const sesion = validarSesion_();
-  const plan = obtenerPlanAutorizado_(idPlan, sesion, false);
+  const grupos = tareasVisiblesPorPlan_(sesion);   // una sola pasada de visibilidad
+  const plan = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', idPlan);
+  if (!plan || !puedeVerPlan_(plan, sesion, grupos)) throw new Error('Plan no encontrado o sin acceso.');
   const administra = puedeAdministrarPlan_(plan, sesion);
   const resultado = {
     plan: limpiarFila_(plan),
     rol: rolEnPlan_(plan, sesion),
     puedeAdministrar: administra,
     columnas: columnasDelPlan_(plan.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: c.Nombre, Orden: Number(c.Orden) || 0 }; }),
-    tareas: tareasVisiblesDelPlan_(plan.ID_Plan, sesion)
+    tareas: tareasVisiblesDelPlan_(plan.ID_Plan, sesion, grupos)
   };
   if (administra) {
     resultado.miembros = tabla_(HOJAS.MIEMBROS_PLAN).filtrarPor('ID_Plan', plan.ID_Plan).map(limpiarFila_);
@@ -779,4 +781,48 @@ function listarPersonasAsignables_() {
     const u = activos[correo];
     return { correo: correo, nombre: String(u.Nombre || '').trim(), subdireccion: String(u.Subdirección || '').trim() };
   }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+}
+
+// ==========================================
+// MIS TAREAS
+// ==========================================
+
+function presentarTareaConPlan_(a, planes) {
+  const o = limpiarFila_(presentarAcuerdo_(a));
+  const plan = planes[String(a.ID_Plan || '').trim()];
+  o.Asignados = asignadosDe_(a.ID_Acuerdo);
+  o.NombrePlan = plan ? String(plan.Nombre) : '';
+  o.ColorPlan = plan ? String(plan.Color || PALETA_COLORES[0]) : PALETA_COLORES[0];
+  return o;
+}
+
+/**
+ * Tareas abiertas asignadas a mí y, para Jefatura, las abiertas de su
+ * jefatura que no tiene asignadas personalmente.
+ */
+function listarMisTareas_() {
+  const sesion = validarSesion_();
+  const email = normalizarCorreo_(sesion.email);
+  const planes = {};
+  tabla_(HOJAS.PLANES).filas().forEach(function (p) { planes[String(p.ID_Plan).trim()] = p; });
+
+  const mias = {};
+  tabla_(HOJAS.ASIGNACIONES).filtrarPor('Correo', email).forEach(function (f) { mias[String(f.ID_Acuerdo).trim()] = true; });
+
+  const abierta = function (a) {
+    return String(a.ID_Acuerdo || '').trim() && ESTATUS_CERRADOS.indexOf(String(a.Estatus).trim()) === -1;
+  };
+  const asignadas = [];
+  const deMiArea = [];
+  tabla_(HOJAS.ACUERDOS).filas().forEach(function (a) {
+    if (!abierta(a)) return;
+    const id = String(a.ID_Acuerdo).trim();
+    if (mias[id]) {
+      asignadas.push(presentarTareaConPlan_(a, planes));
+    } else if (sesion.rol === ROLES.JEFATURA && sesion.jefaturaDepartamento &&
+               esInvolucradoMultiVal_(a.Jefaturas_Asignadas, sesion.jefaturaDepartamento)) {
+      deMiArea.push(presentarTareaConPlan_(a, planes));
+    }
+  });
+  return { asignadas: asignadas, deMiArea: deMiArea };
 }

@@ -71,3 +71,12 @@ test('obtenerHoja_ invalida la caché de esa hoja (escrituras del código existe
   sim.ctx.invalidarTabla_('Prueba_Repo');
   assert.equal(sim.ctx.tabla_('Prueba_Repo').filas().length, 1);
 });
+
+test('invalidarTabla_ limpia también objetos de API ya entregados', () => {
+  const sim = simConPlanes();
+  const retenida = sim.ctx.tabla_('Prueba_Repo');
+  retenida.filas();
+  sim.hoja('Prueba_Repo').appendRow(['PLN-X', 'directo']);
+  sim.ctx.invalidarTabla_('Prueba_Repo');
+  assert.equal(retenida.filas().length, 1, 'el objeto retenido vuelve a leer la hoja');
+});

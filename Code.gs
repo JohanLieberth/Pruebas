@@ -653,7 +653,8 @@ function obtenerAccionesCliente_() {
       moverTarea: moverTarea_,
       crearTareaEnColumna: crearTareaEnColumna_,
       actualizarAsignados: actualizarAsignados_,
-      listarPersonasAsignables: listarPersonasAsignables_
+      listarPersonasAsignables: listarPersonasAsignables_,
+      listarMisTareas: listarMisTareas_
     };
   }
   return ACCIONES_CLIENTE_MAP;

@@ -178,3 +178,30 @@ test('editar minuta sin cambiar responsables conserva asignaciones hechas en el 
   assert.deepEqual(filasHoja(sim, 'Asignaciones').filter(a => a.ID_Acuerdo === acu.ID_Acuerdo).map(a => a.Correo).sort(), ['op.a@ejemplo.com', 'op.b@ejemplo.com']);
   assert.ok(!sim.llamar('obtenerAcuerdo', [acu.ID_Acuerdo], tokens.admin).comentarios.some(c => c.Tipo === 'Evento_Asignacion' && /^Asignados: op\.b@ejemplo\.com$/.test(c.Comentario)));
 });
+
+// ---------------------------------------------------------------
+// Tarea 3: Mis tareas
+// ---------------------------------------------------------------
+test('Mis tareas sólo abiertas y asignadas, con nombre y color de plan', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const abierta = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com', descripcionAcuerdo: 'Abierta' });
+  const cerrada = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com', descripcionAcuerdo: 'Cerrada' });
+  crearAcuerdoAdmin(sim, tokens, { responsables: 'op.a@ejemplo.com', descripcionAcuerdo: 'De otro' });
+  sim.llamar('actualizarAcuerdo', [cerrada, { estatus: 'Cumplido', comentarioCambio: 'ok' }], tokens.admin);
+  const r = sim.llamar('listarMisTareas', [], tokens.operadorB);
+  assert.deepEqual(Array.from(r.asignadas, t => t.ID_Acuerdo), [abierta]);
+  assert.equal(r.asignadas[0].NombrePlan, 'Acuerdos sin proyecto');
+  assert.ok(r.asignadas[0].ColorPlan.startsWith('#'));
+  assert.deepEqual(Array.from(r.asignadas[0].Asignados), ['op.b@ejemplo.com']);
+  assert.equal(r.deMiArea.length, 0);
+});
+
+test('Jefatura ve "De mi área" sin duplicar sus asignadas', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const area = crearAcuerdoAdmin(sim, tokens, { subdireccionAsignada: ['Subdirección de Recursos Humanos'], jefaturasAsignadas: ['Jefa de Prestaciones'], responsables: 'op.a@ejemplo.com' });
+  const ambas = crearAcuerdoAdmin(sim, tokens, { subdireccionAsignada: ['Subdirección de Recursos Humanos'], jefaturasAsignadas: ['Jefa de Prestaciones'], responsables: 'jef@ejemplo.com' });
+  const r = sim.llamar('listarMisTareas', [], tokens.jefatura);
+  assert.deepEqual(Array.from(r.asignadas, t => t.ID_Acuerdo), [ambas]);
+  assert.deepEqual(Array.from(r.deMiArea, t => t.ID_Acuerdo), [area]);
+  assert.equal(sim.llamar('listarMisTareas', [], tokens.operadorA).deMiArea.length, 0);
+});

@@ -13,10 +13,16 @@
 let CACHE_TABLAS = {};
 
 function invalidarTabla_(nombreHoja) {
+  // Se vacía también la entrada: los objetos de API ya entregados vuelven a leer.
+  if (CACHE_TABLAS[nombreHoja]) {
+    CACHE_TABLAS[nombreHoja].filas = null;
+    CACHE_TABLAS[nombreHoja].indices = {};
+  }
   delete CACHE_TABLAS[nombreHoja];
 }
 
 function invalidarTodasLasTablas_() {
+  Object.keys(CACHE_TABLAS).forEach(invalidarTabla_);
   CACHE_TABLAS = {};
 }
 
