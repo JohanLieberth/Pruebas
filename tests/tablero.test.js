@@ -205,3 +205,55 @@ test('Jefatura ve "De mi área" sin duplicar sus asignadas', () => {
   assert.deepEqual(Array.from(r.deMiArea, t => t.ID_Acuerdo), [area]);
   assert.equal(sim.llamar('listarMisTareas', [], tokens.operadorA).deMiArea.length, 0);
 });
+
+// ---------------------------------------------------------------
+// Revisión final de la Fase 2
+// ---------------------------------------------------------------
+test('moverTarea indica cuándo renumeró la columna', () => {
+  const { sim, tokens, ids, colInd } = escenario();
+  fijarOrden(sim, ids[0], 1000); fijarOrden(sim, ids[1], 1001);
+  const r = sim.llamar('moverTarea', [ids[2], { idColumna: colInd, idAnterior: ids[0], idSiguiente: ids[1] }], tokens.admin);
+  assert.equal(r.renumerado, true);
+  const r2 = sim.llamar('moverTarea', [ids[2], { idColumna: colInd }], tokens.admin);
+  assert.equal(r2.renumerado, false);
+});
+
+test('moverTarea devuelve la versión tal como queda guardada en la hoja', () => {
+  const { sim, tokens, ids, colMinuta } = escenario();
+  const r = sim.llamar('moverTarea', [ids[0], { idColumna: colMinuta }], tokens.admin);
+  assert.equal(r.version, sim.llamar('obtenerAcuerdo', [ids[0]], tokens.admin).acuerdo.Version);
+  // con esa versión el siguiente movimiento no da conflicto
+  assert.equal(sim.llamar('moverTarea', [ids[0], { idColumna: colMinuta, versionEsperada: r.version }], tokens.admin).success, true);
+});
+
+test('sólo Administrador o miembros/propietarios del plan crean tareas; no en planes archivados', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'Privado de A' }], tokens.operadorA);
+  const col = sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).columnas[0].ID_Columna;
+  const t = sim.llamar('crearTareaEnColumna', [col, { titulo: 'De A' }], tokens.operadorA).idAcuerdo;
+  sim.llamar('actualizarAsignados', [t, ['op.a@ejemplo.com', 'op.b@ejemplo.com']], tokens.operadorA);
+  // B ve el plan sólo por su tarea asignada: no puede crear tareas en él.
+  assert.equal(sim.llamar('obtenerPlan', [idPlan], tokens.operadorB).rol, null);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'Intrusa' }], tokens.operadorB), /miembro/);
+  // Archivado: nadie crea ni mueve.
+  sim.llamar('archivarPlan', [idPlan, true], tokens.operadorA);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'x' }], tokens.operadorA), /archivado/);
+  assert.throws(() => sim.llamar('moverTarea', [t, { idColumna: col }], tokens.operadorA), /archivado/);
+  assert.throws(() => sim.llamar('crearTareaEnColumna', [col, { titulo: 'x' }], tokens.admin), /archivado/);
+});
+
+test('actualizarAsignados conserva los nombres sin correo en Responsables', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const id = crearAcuerdoAdmin(sim, tokens, { responsables: 'op.b@ejemplo.com, Persona Externa Sin Correo' });
+  sim.llamar('actualizarAsignados', [id, ['op.a@ejemplo.com']], tokens.admin);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.admin).acuerdo.Responsables, 'op.a@ejemplo.com, Persona Externa Sin Correo');
+});
+
+test('setup/migración alinean la zona horaria de la hoja con la del script', () => {
+  const { crearSimulador } = require('./simulador-gas');
+  const sim = crearSimulador();
+  sim.zonaHoja = 'America/Mexico_City';
+  sim.comoEditor();
+  sim.ctx.setup();
+  assert.equal(sim.zonaHoja, 'America/Merida');
+});

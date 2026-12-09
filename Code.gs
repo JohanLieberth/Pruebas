@@ -205,6 +205,13 @@ function setup() {
 
 /** Crea las hojas que falten y agrega las columnas que falten (sin borrar datos). */
 function asegurarEsquema_(ss) {
+  // Las fechas "yyyy-MM-dd HH:mm:ss" se escriben como texto y Sheets las
+  // interpreta en SU zona horaria; si difiere de la del script, la versión
+  // de los acuerdos leída de vuelta no coincide y aparecen conflictos falsos.
+  const zonaScript = Session.getScriptTimeZone();
+  if (zonaScript && ss.getSpreadsheetTimeZone && ss.getSpreadsheetTimeZone() !== zonaScript) {
+    ss.setSpreadsheetTimeZone(zonaScript);
+  }
   Object.keys(ENCABEZADOS).forEach(nombreHoja => {
     let sheet = ss.getSheetByName(nombreHoja);
     if (!sheet) {

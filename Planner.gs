@@ -619,6 +619,12 @@ function eliminarColumna_(idColumna) {
 // TABLERO: MOVER TAREAS
 // ==========================================
 
+function exigirPlanActivo_(plan) {
+  if (plan && String(plan.Estatus).trim() === 'Archivado') {
+    throw new Error('El plan está archivado; reactívelo para hacer cambios.');
+  }
+}
+
 function exigirRolEditorTablero_(sesion, accion) {
   if (sesion.rol !== ROLES.ADMINISTRADOR && sesion.rol !== ROLES.OPERADOR) {
     throw new Error('No tiene permisos para ' + accion + '.');
@@ -682,19 +688,23 @@ function moverTarea_(idAcuerdo, destino) {
     if (String(col.ID_Plan).trim() !== String(tarea.ID_Plan || '').trim()) {
       throw new Error('La columna destino no pertenece al mismo plan.');
     }
+    exigirPlanActivo_(tabla_(HOJAS.PLANES).buscarPor('ID_Plan', col.ID_Plan));
     const fila = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
     compararVersion_(fila, d.versionEsperada);
 
     const idCol = String(col.ID_Columna).trim();
     let orden = ordenEntre_(idCol, id, d.idAnterior, d.idSiguiente);
+    let renumerado = false;
     if (orden === null) {
       renumerarColumna_(idCol, id);
+      renumerado = true;
       orden = ordenEntre_(idCol, id, d.idAnterior, d.idSiguiente);
     }
-    const version = formatDate_(new Date());
     const actual = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
-    tabla_(HOJAS.ACUERDOS).actualizar(actual._fila, { 'ID_Columna': idCol, 'Orden_Columna': orden, 'Fecha_Modificación': version });
-    return { success: true, orden: orden, version: version };
+    tabla_(HOJAS.ACUERDOS).actualizar(actual._fila, { 'ID_Columna': idCol, 'Orden_Columna': orden, 'Fecha_Modificación': formatDate_(new Date()) });
+    // Se devuelve la versión tal como quedó guardada (leída de la hoja).
+    const guardada = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    return { success: true, orden: orden, version: String(guardada.Fecha_Modificación || ''), renumerado: renumerado };
   }, 10000);
 }
 
@@ -713,6 +723,12 @@ function crearTareaEnColumna_(idColumna, datos) {
     const col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', idColumna);
     if (!col) throw new Error('Plan no encontrado o sin acceso.');
     const plan = obtenerPlanAutorizado_(col.ID_Plan, sesion, false);
+    // Ver el plan por una tarea asignada no basta para crear tareas en él.
+    const rol = rolEnPlan_(plan, sesion);
+    if (rol !== 'Administrador' && rol !== ROLES_PLAN.PROPIETARIO && rol !== ROLES_PLAN.MIEMBRO) {
+      throw new Error('Sólo los miembros del plan pueden crear tareas en él.');
+    }
+    exigirPlanActivo_(plan);
     const hoy = hoyISO_();
     const fechaLimite = d.fechaLimite ? validarFechaISO_(d.fechaLimite, 'fecha límite') : hoy;
     const ss = getSpreadsheet_();
@@ -762,8 +778,11 @@ function actualizarAsignados_(idAcuerdo, correos) {
     const id = String(tarea.ID_Acuerdo).trim();
     sincronizarAsignaciones_(id, lista, sesion.email);
     const fila = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    // Los nombres históricos sin correo se conservan (spec 5.3): no se pierden
+    // al asignar personas desde el tablero.
+    const sinCorreo = resolverLista_(fila.Responsables).sinResolver;
     tabla_(HOJAS.ACUERDOS).actualizar(fila._fila, {
-      'Responsables': lista.join(', '),
+      'Responsables': lista.concat(sinCorreo).join(', '),
       'Fecha_Modificación': formatDate_(new Date())
     });
     registrarComentario_(getSpreadsheet_(), id, sesion.email,

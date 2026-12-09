@@ -172,7 +172,9 @@
     const visibles = asignados.slice(0, 3);
     const fecha = formatearSoloFecha(t.Fecha_Límite);
     return html`
-      <div class="tarjeta-tarea ${tareaVencida(t) ? 'vencida' : ''}" data-id="${t.ID_Acuerdo}" onclick="navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)})">
+      <div class="tarjeta-tarea ${tareaVencida(t) ? 'vencida' : ''}" data-id="${t.ID_Acuerdo}" tabindex="0" role="button" aria-label="${'Abrir tarea: ' + t.Título}"
+           onclick="navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)})"
+           onkeydown="if (event.target === this && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)}); }">
         <div class="d-flex justify-content-between align-items-start gap-2">
           <div class="fw-semibold small text-break">${t.Título}</div>
           ${editable ? html`<button class="btn btn-link btn-sm p-0 text-secondary btn-asignar" title="Asignar personas" onclick="event.stopPropagation(); abrirModalAsignar(${js(t.ID_Acuerdo)});"><i class="bi bi-person-plus"></i></button>` : ''}
@@ -232,6 +234,12 @@
         new window.Sortable(lista, { group: 'tablero', animation: 150, ghostClass: 'sortable-ghost', onEnd: alSoltarTarjeta });
       });
     }
+    // El contenedor del tablero persiste entre dibujos: se destruye la
+    // instancia anterior para no acumular manejadores.
+    if (conArrastre && typeof window.Sortable.get === 'function') {
+      const previa = window.Sortable.get(cont);
+      if (previa) previa.destroy();
+    }
     if (conArrastre && administra) {
       new window.Sortable(cont, { handle: '.encabezado-columna', draggable: '.columna-tablero', animation: 150, onEnd: alReordenarColumnas });
     }
@@ -253,6 +261,10 @@
     };
     API
       .withSuccessHandler(function(r) {
+        if (r && r.renumerado) {   // el orden de las demás tarjetas cambió en el servidor
+          cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+          return;
+        }
         tarea.ID_Columna = destino.idColumna;
         tarea.Orden_Columna = r.orden;
         tarea.Version = r.version;

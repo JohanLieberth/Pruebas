@@ -315,3 +315,44 @@ test('Mis tareas vacía muestra un mensaje', () => {
   w.renderizarMisTareas({ asignadas: [], deMiArea: [] });
   assert.match(w.document.getElementById('contenedor-mis-tareas').textContent, /No tiene tareas abiertas/);
 });
+
+// ---------------------------------------------------------------
+// Revisión final de la Fase 2
+// ---------------------------------------------------------------
+test('si el servidor renumeró la columna, el tablero se recarga', () => {
+  const w = cargarApp(OPERADOR, { moverTarea: { success: true, orden: 1500, version: 'v9', renumerado: true }, obtenerPlan: datosPlan() });
+  const inst = conSortableFalso(w);
+  w.PLAN_ACTUAL_TEST = datosPlan();
+  w.eval('PLAN_ACTUAL = window.PLAN_ACTUAL_TEST; renderizarTablero(PLAN_ACTUAL);');
+  const antes = w.__llamadas.filter(l => l.accion === 'obtenerPlan').length;
+  const listaA = w.document.querySelector('.lista-tarjetas[data-id-columna="COL-A"]');
+  const t1 = w.document.querySelector('.tarjeta-tarea[data-id="T1"]');
+  listaA.appendChild(t1);
+  inst[0].opciones.onEnd({ item: t1, from: listaA, to: listaA, oldIndex: 0, newIndex: 1 });
+  assert.equal(w.__llamadas.filter(l => l.accion === 'obtenerPlan').length, antes + 1);
+});
+
+test('volver a dibujar el tablero no acumula instancias de arrastre', () => {
+  const w = cargarApp(ADMIN, {});
+  const creadas = [];
+  w.Sortable = function (el, op) { this.el = el; this.destroy = () => { creadas.splice(creadas.indexOf(this), 1); el.__sortable = null; }; el.__sortable = this; creadas.push(this); };
+  w.Sortable.get = el => el.__sortable || null;
+  w.renderizarTablero(datosPlan());
+  w.renderizarTablero(datosPlan());
+  w.renderizarTablero(datosPlan());
+  const cont = w.document.getElementById('contenedor-tablero');
+  assert.equal(creadas.filter(s => s.el === cont).length, 1);
+});
+
+test('las tarjetas se abren con el teclado y el buscador tiene etiqueta', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarTablero(datosPlan());
+  const t = w.document.querySelector('.tarjeta-tarea[data-id="T2"]');
+  assert.equal(t.getAttribute('tabindex'), '0');
+  assert.equal(t.getAttribute('role'), 'button');
+  let destino = null;
+  w.navegarA = (v, p) => { destino = [v, p]; };
+  t.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.deepEqual(destino, ['detalle-acuerdo', 'T2']);
+  assert.ok(w.document.getElementById('asignar-filtro').getAttribute('aria-label'));
+});

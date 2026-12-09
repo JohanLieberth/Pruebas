@@ -90,8 +90,11 @@ function crearSimulador(opciones) {
   const ss = {
     getSheetByName: n => sim.hojas[n] || null,
     insertSheet: n => (sim.hojas[n] = new Hoja(n, sim)),
-    getId: () => 'SS-PRUEBA'
+    getId: () => 'SS-PRUEBA',
+    getSpreadsheetTimeZone: () => sim.zonaHoja,
+    setSpreadsheetTimeZone: (tz) => { sim.zonaHoja = tz; }
   };
+  sim.zonaHoja = 'America/Merida';
 
   const formatearFecha = (fecha, tz, formato) => {
     const partes = {};
