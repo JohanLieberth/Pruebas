@@ -571,11 +571,22 @@ function ejecutarAccion(nombreAccion, args, token) {
     throw new Error('Acción no permitida.');
   }
   TOKEN_SESION_ACTUAL = (typeof token === 'string' && token.trim()) ? token.trim() : null;
+  reiniciarCachesEjecucion_();
   try {
     return acciones[nombreAccion].apply(null, Array.isArray(args) ? args : []);
   } finally {
     TOKEN_SESION_ACTUAL = null;
   }
+}
+
+/**
+ * Cada petición de Apps Script arranca con variables globales nuevas; esta
+ * función lo garantiza también si el entorno reutiliza el contexto.
+ */
+function reiniciarCachesEjecucion_() {
+  DIRECTORIO_PERSONAS_CACHE = null;
+  CATALOGOS_CACHE = null;
+  if (typeof invalidarTodasLasTablas_ === 'function') invalidarTodasLasTablas_();
 }
 
 function obtenerAccionesCliente_() {
@@ -1192,12 +1203,18 @@ function correosDeLista_(cadena) {
   if (!cadena) return [];
   const directorio = construirDirectorioPersonas_();
   const salida = [];
-  String(cadena).split(',').forEach(function (token) {
-    const t = String(token).trim();
-    if (!t) return;
-    const correo = t.indexOf('@') > 0 ? normalizarCorreo_(t) : directorio[normalizarNombre_(t)];
+  const tokens = String(cadena).split(',').map(function (t) { return String(t).trim(); });
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!t) continue;
+    let correo = t.indexOf('@') > 0 ? normalizarCorreo_(t) : directorio[normalizarNombre_(t)];
+    // Nombres que contienen coma (p. ej. "…Cervera, Mtra."): se une con el siguiente.
+    if (!correo && i + 1 < tokens.length && tokens[i + 1].indexOf('@') === -1) {
+      const unido = directorio[normalizarNombre_(t + ', ' + tokens[i + 1])];
+      if (unido) { correo = unido; i++; }
+    }
     if (correo && salida.indexOf(correo) === -1) salida.push(correo);
-  });
+  }
   return salida;
 }
 
@@ -1205,7 +1222,8 @@ function esAcuerdoVisible_(a, sesion) {
   if (sesion.rol === ROLES.ADMINISTRADOR) return true;
   const email = normalizarCorreo_(sesion.email);
   const creadorMatch = normalizarCorreo_(a.Creado_Por) === email;
-  const respMatch = correosDeLista_(a.Responsables).indexOf(email) !== -1;
+  const respMatch = correosDeLista_(a.Responsables).indexOf(email) !== -1 ||
+    asignadosDe_(a.ID_Acuerdo).indexOf(email) !== -1;
 
   if (sesion.rol === ROLES.JEFATURA) {
     const jefMatch = sesion.jefaturaDepartamento ? esInvolucradoMultiVal_(a.Jefaturas_Asignadas, sesion.jefaturaDepartamento) : false;
@@ -1989,6 +2007,8 @@ function crearAcuerdoInterno_(data, sesion, ss) {
     'Último_Recordatorio': ''
   });
   hoja.sheet.appendRow(fila);
+  invalidarTabla_(HOJAS.ACUERDOS);
+  sincronizarAsignaciones_(idAcuerdo, correosDeLista_(listaDesdeEntrada_(data.responsables).join(', ')), sesion.email);
 
   // No se envían correos al crear (sólo al cumplir, recordatorios y minutas).
   return { success: true, idAcuerdo: idAcuerdo, message: 'Acuerdo creado correctamente.' };
@@ -2137,6 +2157,10 @@ function actualizarAcuerdoInterno_(sesion, idAcuerdo, datosEntrada) {
   const iMod = col('Fecha_Modificación');
   if (iMod !== -1) sheet.getRange(rowIndex, iMod + 1).setValue(now);
 
+  if (Object.prototype.hasOwnProperty.call(cambios, 'Responsables')) {
+    sincronizarAsignaciones_(idAcuerdo, correosDeLista_(cambios['Responsables']), sesion.email);
+  }
+
   eventos.forEach(function (ev) {
     registrarComentario_(ss, idAcuerdo, sesion.email, ev.texto, ev.tipo);
   });
@@ -2177,6 +2201,7 @@ function destinatariosAcuerdo_(acuerdo, incluirCreador) {
     if ((matchSub || matchJef) && esUsuarioActivo_(u)) agregar(u.Correo);
   });
   correosDeLista_(acuerdo.Responsables).forEach(agregar);
+  asignadosDe_(acuerdo.ID_Acuerdo).forEach(agregar);
   if (incluirCreador) agregar(acuerdo.Creado_Por);
   return correos;
 }
