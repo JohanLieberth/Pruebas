@@ -941,3 +941,107 @@ function reordenarChecklist_(idAcuerdo, idsEnOrden) {
     return { success: true };
   }, 10000);
 }
+
+// ==========================================
+// ETIQUETAS
+// ==========================================
+const ETIQUETA_NOMBRE_MAX = 40;
+const ETIQUETAS_MAX_POR_PLAN = 20;
+
+function etiquetasDePlan_(idPlan) {
+  return tabla_(HOJAS.ETIQUETAS).filtrarPor('ID_Plan', String(idPlan || '').trim())
+    .map(function (e) { return { ID_Etiqueta: e.ID_Etiqueta, Nombre: String(e.Nombre), Color: colorEtiqueta_(e.Color) }; })
+    .sort(function (a, b) { return a.Nombre.localeCompare(b.Nombre, 'es'); });
+}
+
+function colorEtiqueta_(color) {
+  return PALETA_COLORES.indexOf(String(color)) !== -1 ? String(color) : PALETA_COLORES[0];
+}
+
+function etiquetasDeTarea_(idAcuerdo) {
+  const etiquetas = tabla_(HOJAS.ETIQUETAS);
+  return tabla_(HOJAS.ETIQUETAS_TAREA).filtrarPor('ID_Acuerdo', String(idAcuerdo || '').trim())
+    .map(function (r) { return etiquetas.buscarPor('ID_Etiqueta', r.ID_Etiqueta); })
+    .filter(Boolean)
+    .map(function (e) { return { ID_Etiqueta: e.ID_Etiqueta, Nombre: String(e.Nombre), Color: colorEtiqueta_(e.Color) }; })
+    .sort(function (a, b) { return a.Nombre.localeCompare(b.Nombre, 'es'); });
+}
+
+function validarNombreEtiqueta_(idPlan, nombre, idExcluido) {
+  const n = String(nombre === undefined || nombre === null ? '' : nombre).trim();
+  if (!n) throw new Error('El nombre de la etiqueta es obligatorio.');
+  if (n.length > ETIQUETA_NOMBRE_MAX) throw new Error('El nombre de la etiqueta excede ' + ETIQUETA_NOMBRE_MAX + ' caracteres.');
+  const repetida = tabla_(HOJAS.ETIQUETAS).filtrarPor('ID_Plan', idPlan).some(function (e) {
+    return e.ID_Etiqueta !== idExcluido && String(e.Nombre).trim().toLowerCase() === n.toLowerCase();
+  });
+  if (repetida) throw new Error('Ya existe una etiqueta con ese nombre en el plan.');
+  return n;
+}
+
+function etiquetaAutorizada_(idEtiqueta, sesion) {
+  const e = tabla_(HOJAS.ETIQUETAS).buscarPor('ID_Etiqueta', idEtiqueta);
+  if (!e) throw new Error('Plan no encontrado o sin acceso.');
+  obtenerPlanAutorizado_(e.ID_Plan, sesion, true);
+  return e;
+}
+
+function crearEtiqueta_(idPlan, datos) {
+  const sesion = validarSesion_();
+  const d = datos || {};
+  return conBloqueo_(function () {
+    const plan = obtenerPlanAutorizado_(idPlan, sesion, true);
+    const nombre = validarNombreEtiqueta_(plan.ID_Plan, d.nombre, null);
+    const color = validarColor_(d.color);
+    if (tabla_(HOJAS.ETIQUETAS).filtrarPor('ID_Plan', plan.ID_Plan).length >= ETIQUETAS_MAX_POR_PLAN) {
+      throw new Error('Un plan admite como máximo ' + ETIQUETAS_MAX_POR_PLAN + ' etiquetas.');
+    }
+    const id = generarIDUnico_(HOJAS.ETIQUETAS, 'ETQ');
+    tabla_(HOJAS.ETIQUETAS).agregar({ 'ID_Etiqueta': id, 'ID_Plan': plan.ID_Plan, 'Nombre': nombre, 'Color': color });
+    return { success: true, idEtiqueta: id };
+  }, 10000);
+}
+
+function actualizarEtiqueta_(idEtiqueta, datos) {
+  const sesion = validarSesion_();
+  const d = datos || {};
+  return conBloqueo_(function () {
+    const e = etiquetaAutorizada_(idEtiqueta, sesion);
+    const cambios = {};
+    if (d.nombre !== undefined) cambios['Nombre'] = validarNombreEtiqueta_(e.ID_Plan, d.nombre, e.ID_Etiqueta);
+    if (d.color !== undefined) cambios['Color'] = validarColor_(d.color);
+    if (Object.keys(cambios).length) tabla_(HOJAS.ETIQUETAS).actualizar(e._fila, cambios);
+    return { success: true };
+  }, 10000);
+}
+
+function eliminarEtiqueta_(idEtiqueta) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const e = etiquetaAutorizada_(idEtiqueta, sesion);
+    const usos = tabla_(HOJAS.ETIQUETAS_TAREA).filtrarPor('ID_Etiqueta', e.ID_Etiqueta).map(function (r) { return r._fila; });
+    tabla_(HOJAS.ETIQUETAS_TAREA).eliminarFilas(usos);
+    tabla_(HOJAS.ETIQUETAS).eliminarFilas([tabla_(HOJAS.ETIQUETAS).buscarPor('ID_Etiqueta', e.ID_Etiqueta)._fila]);
+    return { success: true };
+  }, 10000);
+}
+
+function asignarEtiquetas_(idAcuerdo, idsEtiqueta) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'aplicar etiquetas');
+  if (!Array.isArray(idsEtiqueta)) throw new Error('Lista de etiquetas no válida.');
+  return conBloqueo_(function () {
+    const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+    const id = String(tarea.ID_Acuerdo).trim();
+    const idPlan = String(tarea.ID_Plan || '').trim();
+    const deseadas = [];
+    idsEtiqueta.forEach(function (x) {
+      const e = tabla_(HOJAS.ETIQUETAS).buscarPor('ID_Etiqueta', x);
+      if (!e || String(e.ID_Plan).trim() !== idPlan) throw new Error('La etiqueta no existe o es de otro plan.');
+      if (deseadas.indexOf(e.ID_Etiqueta) === -1) deseadas.push(e.ID_Etiqueta);
+    });
+    const t = tabla_(HOJAS.ETIQUETAS_TAREA);
+    t.eliminarFilas(t.filtrarPor('ID_Acuerdo', id).map(function (r) { return r._fila; }));
+    deseadas.forEach(function (idE) { tabla_(HOJAS.ETIQUETAS_TAREA).agregar({ 'ID_Acuerdo': id, 'ID_Etiqueta': idE }); });
+    return { success: true };
+  }, 10000);
+}

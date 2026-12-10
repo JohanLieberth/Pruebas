@@ -71,3 +71,63 @@ test('checklist: texto vacío o > 500, máximo 50 elementos, reordenar incomplet
   assert.throws(() => sim.llamar('agregarItemChecklist', [id, 'uno más'], tokens.admin), /50/);
   assert.throws(() => sim.llamar('reordenarChecklist', [id, ids.slice(1)], tokens.admin), /todos los elementos/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 2: etiquetas
+// ---------------------------------------------------------------
+/** Plan de Operador A (propietario) con una tarea de RH visible para A y la Jefatura. */
+function planConTarea() {
+  const ctx = sistemaConUsuarios();
+  const { sim, tokens } = ctx;
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'RH' }], tokens.operadorA);
+  const col = sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).columnas[0].ID_Columna;
+  const id = sim.llamar('crearTareaEnColumna', [col, { titulo: 'Nómina' }], tokens.operadorA).idAcuerdo;
+  sim.llamar('actualizarAsignados', [id, ['op.a@ejemplo.com', 'jef@ejemplo.com']], tokens.operadorA);
+  return Object.assign(ctx, { idPlan, col, id });
+}
+const etiquetasTarea = (sim, token, id) => Array.from(sim.llamar('obtenerAcuerdo', [id], token).etiquetas, e => e.Nombre);
+
+test('el propietario crea, edita y elimina etiquetas; se aplican a tareas', () => {
+  const { sim, tokens, idPlan, id } = planConTarea();
+  const urg = sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA).idEtiqueta;
+  const leg = sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Legal', color: '#0d6efd' }], tokens.operadorA).idEtiqueta;
+  sim.llamar('asignarEtiquetas', [id, [urg, leg]], tokens.operadorA);
+  assert.deepEqual(etiquetasTarea(sim, tokens.operadorA, id).sort(), ['Legal', 'Urgente']);
+  sim.llamar('actualizarEtiqueta', [urg, { nombre: 'Muy urgente', color: '#fd7e14' }], tokens.operadorA);
+  const e = sim.llamar('obtenerAcuerdo', [id], tokens.operadorA).etiquetas.find(x => x.ID_Etiqueta === urg);
+  assert.equal(e.Nombre, 'Muy urgente');
+  assert.equal(e.Color, '#fd7e14');
+  sim.llamar('eliminarEtiqueta', [leg], tokens.operadorA);
+  assert.deepEqual(etiquetasTarea(sim, tokens.operadorA, id), ['Muy urgente']);
+  assert.equal(sim.hoja('Etiquetas_Tarea').datos.slice(1).filter(f => f[1] === leg).length, 0);
+  sim.llamar('asignarEtiquetas', [id, []], tokens.operadorA);
+  assert.deepEqual(etiquetasTarea(sim, tokens.operadorA, id), []);
+});
+
+test('quien no administra el plan no gestiona etiquetas; Jefatura no las aplica', () => {
+  const { sim, tokens, idPlan, id } = planConTarea();
+  const urg = sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA).idEtiqueta;
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: 'X', color: '#d63384' }], tokens.jefatura), /sin acceso/);
+  assert.throws(() => sim.llamar('actualizarEtiqueta', [urg, { nombre: 'X' }], tokens.operadorB), /sin acceso/);
+  assert.throws(() => sim.llamar('eliminarEtiqueta', [urg], tokens.jefatura), /sin acceso/);
+  assert.throws(() => sim.llamar('asignarEtiquetas', [id, [urg]], tokens.jefatura), /permisos/);
+});
+
+test('etiquetas: nombre duplicado, vacío o > 40, color inválido y máximo 20', () => {
+  const { sim, tokens, idPlan } = planConTarea();
+  sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA);
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: 'URGENTE', color: '#d63384' }], tokens.operadorA), /Ya existe/);
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: ' ', color: '#d63384' }], tokens.operadorA), /obligatorio/);
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: 'x'.repeat(41), color: '#d63384' }], tokens.operadorA), /40/);
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Y', color: 'red' }], tokens.operadorA), /Color no válido/);
+  for (let i = 0; i < 19; i++) sim.llamar('crearEtiqueta', [idPlan, { nombre: 'E' + i, color: '#198754' }], tokens.operadorA);
+  assert.throws(() => sim.llamar('crearEtiqueta', [idPlan, { nombre: 'E20', color: '#198754' }], tokens.operadorA), /20/);
+});
+
+test('no se aplica a una tarea una etiqueta de otro plan', () => {
+  const { sim, tokens, id } = planConTarea();
+  const otro = sim.llamar('crearPlan', [{ nombre: 'Otro' }], tokens.operadorA).idPlan;
+  const ajena = sim.llamar('crearEtiqueta', [otro, { nombre: 'Ajena', color: '#198754' }], tokens.operadorA).idEtiqueta;
+  assert.throws(() => sim.llamar('asignarEtiquetas', [id, [ajena]], tokens.operadorA), /otro plan/);
+  assert.throws(() => sim.llamar('asignarEtiquetas', [id, ['ETQ-NO-EXISTE']], tokens.operadorA), /otro plan/);
+});

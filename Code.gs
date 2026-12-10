@@ -666,7 +666,11 @@ function obtenerAccionesCliente_() {
       agregarItemChecklist: agregarItemChecklist_,
       marcarItemChecklist: marcarItemChecklist_,
       eliminarItemChecklist: eliminarItemChecklist_,
-      reordenarChecklist: reordenarChecklist_
+      reordenarChecklist: reordenarChecklist_,
+      crearEtiqueta: crearEtiqueta_,
+      actualizarEtiqueta: actualizarEtiqueta_,
+      eliminarEtiqueta: eliminarEtiqueta_,
+      asignarEtiquetas: asignarEtiquetas_
     };
   }
   return ACCIONES_CLIENTE_MAP;
@@ -1394,6 +1398,7 @@ function obtenerAcuerdo_(idAcuerdo) {
   return {
     acuerdo: presentarAcuerdo_(acuerdo),
     checklist: checklistDe_(id),
+    etiquetas: etiquetasDeTarea_(id),
     comentarios,
     notificaciones,
     transicionesPermitidas: transicionesPermitidas_(String(acuerdo.Estatus).trim(), sesion)
