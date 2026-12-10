@@ -83,6 +83,14 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - Los responsables pueden registrarse por correo o por nombre; los nombres se resuelven a correo con Usuarios, asistentes predeterminados y listas de asistencia.
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
 
+### Vistas del plan e indicadores (Fase 4)
+Cada plan tiene las pestañas **Tablero · Lista · Calendario · Gráficos** (todas muestran sólo las tareas que usted puede ver; cambiar de pestaña no recarga datos y la pestaña se conserva al recargar el plan):
+- **Lista:** tabla con título, columna, asignados, etiquetas, prioridad, progreso, avance y fecha límite, ordenada por fecha (las tareas sin fecha al final). Filtros por texto, etiqueta, persona (o *Sin asignar*), progreso y vencimiento (*Vencidas*, *Vencen hoy*, *Próximos 7 días*, *Sin fecha*). Clic o Enter en una fila abre la tarea.
+- **Calendario:** mes de lunes a domingo con las tareas en su fecha límite (vencidas en rojo, cerradas atenuadas); botones para mes anterior, siguiente y hoy. Indica cuántas tareas no tienen fecha.
+- **Gráficos:** progreso (dona), tareas por columna, tareas abiertas por persona y la lista de vencidas. Si Chart.js no carga, las mismas cifras se muestran en tablas.
+
+En **Gráficos** (indicadores generales) la tarjeta *Proyectos* se sustituyó por **Planes activos**, se agregó **Vencidas** y una gráfica **Tareas por plan** (abiertas a tiempo, vencidas y cumplidas de los 10 planes activos con más tareas abiertas). Todos los indicadores respetan la visibilidad de cada usuario.
+
 ### Panel de tarea (Fase 3)
 El detalle de cada tarea concentra todo lo del Planner:
 - **Plan y columna**: se puede mover la tarea a otra columna del plan sin arrastrar (Administrador y Operador).
