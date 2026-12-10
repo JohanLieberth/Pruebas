@@ -670,7 +670,10 @@ function obtenerAccionesCliente_() {
       crearEtiqueta: crearEtiqueta_,
       actualizarEtiqueta: actualizarEtiqueta_,
       eliminarEtiqueta: eliminarEtiqueta_,
-      asignarEtiquetas: asignarEtiquetas_
+      asignarEtiquetas: asignarEtiquetas_,
+      subirAdjunto: subirAdjunto_,
+      descargarAdjunto: descargarAdjunto_,
+      eliminarAdjunto: eliminarAdjunto_
     };
   }
   return ACCIONES_CLIENTE_MAP;
@@ -1399,6 +1402,7 @@ function obtenerAcuerdo_(idAcuerdo) {
     acuerdo: presentarAcuerdo_(acuerdo),
     checklist: checklistDe_(id),
     etiquetas: etiquetasDeTarea_(id),
+    adjuntos: adjuntosDe_(id),
     comentarios,
     notificaciones,
     transicionesPermitidas: transicionesPermitidas_(String(acuerdo.Estatus).trim(), sesion)

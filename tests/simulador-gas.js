@@ -82,6 +82,7 @@ function crearSimulador(opciones) {
     propiedades: {},
     cache: {},
     activadores: [],
+    drive: {},
     bloqueoTomado: false,
     erroresBloqueo: [],
     hojas: {}
@@ -145,10 +146,22 @@ function crearSimulador(opciones) {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (alg, bytes) => aBytesConSigno(crypto.createHash('sha256').update(aBuffer(bytes)).digest()),
-      newBlob: (contenido) => ({
-        getBytes: () => aBytesConSigno(Buffer.from(String(contenido), 'utf8')),
-        getAs: () => ({ setName: () => ({ pdf: true }) })
-      }),
+      newBlob: (contenido, tipo, nombre) => {
+        const buf = Array.isArray(contenido) ? aBuffer(contenido) : Buffer.from(String(contenido), 'utf8');
+        return {
+          getBytes: () => aBytesConSigno(buf),
+          getContentType: () => tipo || 'text/plain',
+          getName: () => nombre || '',
+          getAs: () => ({ setName: () => ({ pdf: true }) }),
+          __buffer: buf
+        };
+      },
+      base64Decode: (texto) => {
+        const t = String(texto);
+        if (!/^[A-Za-z0-9+/=\s]*$/.test(t)) throw new Error('Could not decode string.');
+        return aBytesConSigno(Buffer.from(t, 'base64'));
+      },
+      base64Encode: (bytes) => aBuffer(bytes).toString('base64'),
       formatDate: formatearFecha
     },
     Session: {
@@ -157,7 +170,35 @@ function crearSimulador(opciones) {
       getScriptTimeZone: () => 'America/Merida'
     },
     MailApp: { sendEmail: o => sim.correos.push(o) },
+    // Servicio avanzado Drive v3 (sólo lo que usa Adjuntos.gs)
+    Drive: {
+      Files: {
+        create: (recurso, blob) => {
+          const id = 'DRV-' + crypto.randomUUID();
+          sim.drive[id] = { name: recurso.name, mimeType: recurso.mimeType, parents: recurso.parents || [], trashed: false,
+            contenido: blob ? blob.__buffer : null };
+          return { id };
+        },
+        update: (recurso, id) => {
+          if (!sim.drive[id]) throw new Error('File not found: ' + id);
+          Object.assign(sim.drive[id], recurso);
+          return { id };
+        }
+      }
+    },
+    UrlFetchApp: {
+      fetch: (url, opciones) => {
+        const m = /\/drive\/v3\/files\/([^?]+)\?alt=media$/.exec(url);
+        const ok = m && sim.drive[m[1]] && opciones && opciones.headers && /^Bearer /.test(opciones.headers.Authorization);
+        const f = ok ? sim.drive[m[1]] : null;
+        return {
+          getResponseCode: () => (f ? 200 : 404),
+          getBlob: () => ({ getBytes: () => aBytesConSigno(f.contenido), getContentType: () => f.mimeType })
+        };
+      }
+    },
     ScriptApp: {
+      getOAuthToken: () => 'token-simulado',
       getProjectTriggers: () => sim.activadores.slice(),
       deleteTrigger: t => { sim.activadores = sim.activadores.filter(x => x !== t); },
       newTrigger: (fn) => {
