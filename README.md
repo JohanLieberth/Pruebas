@@ -54,12 +54,13 @@ Si el código nuevo queda publicado antes de migrar, la app sigue funcionando: l
 12. **Columnas:** `ID_Columna`, `ID_Plan`, `Nombre`, `Orden`.
 13. **Miembros_Plan:** `ID_Plan`, `Tipo` (`Usuario`/`Subdirección`), `Valor`, `Rol_Plan` (`Propietario`/`Miembro`/`Lector`).
 14. **Asignaciones:** `ID_Acuerdo`, `Correo`, `Fecha_Asignación`, `Asignado_Por` — fuente de verdad de los responsables.
-15. **Checklist**, **Etiquetas**, **Etiquetas_Tarea**, **Adjuntos**: creadas para las fases 2 y 3.
+15. **Checklist** (`ID_Item`, `ID_Acuerdo`, `Texto`, `Completado`, `Orden`, `Completado_Por`, `Fecha_Completado`), **Etiquetas** (`ID_Etiqueta`, `ID_Plan`, `Nombre`, `Color`), **Etiquetas_Tarea** (`ID_Acuerdo`, `ID_Etiqueta`) y **Adjuntos** (`ID_Adjunto`, `ID_Acuerdo`, `Nombre`, `ID_Archivo_Drive`, `Tamaño`, `Subido_Por`, `Fecha`).
 
 ### Archivos del backend
 - `Code.gs`: núcleo, autenticación, acuerdos, minutas, usuarios, catálogos y KPIs.
 - `Repositorio.gs`: acceso a hojas con caché por ejecución (`tabla_`).
-- `Planner.gs`: planes, columnas, miembros, asignaciones, tablero, Mis tareas y migración.
+- `Planner.gs`: planes, columnas, miembros, asignaciones, tablero, Mis tareas, checklist, etiquetas, destino de minutas y migración.
+- `Adjuntos.gs`: adjuntos en Drive (servicio avanzado Drive v3, permiso `drive.file`).
 - `JavaScriptPlanner.html` + `Planes.html`, `Tablero.html`, `MisTareas.html`: interfaz del Planner (SortableJS con SRI para arrastrar y soltar).
 
 Las columnas nuevas se agregan automáticamente al final de las hojas existentes (al ejecutar `setup()` o al primer uso); no se pierden datos.
@@ -81,6 +82,17 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - **Control de versión:** si otra persona modificó el acuerdo mientras se editaba, el guardado se rechaza y se pide recargar.
 - Los responsables pueden registrarse por correo o por nombre; los nombres se resuelven a correo con Usuarios, asistentes predeterminados y listas de asistencia.
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
+
+### Panel de tarea (Fase 3)
+El detalle de cada tarea concentra todo lo del Planner:
+- **Plan y columna**: se puede mover la tarea a otra columna del plan sin arrastrar (Administrador y Operador).
+- **Asignados**, **etiquetas** del plan (Administrador y Operador las aplican; quien administra el plan las crea, edita y elimina desde el tablero, botón *Etiquetas*: máximo 20 por plan, nombre de hasta 40 caracteres).
+- **Checklist**: cualquiera con acceso de edición (incluida la Jefatura) marca elementos; Administrador y Operador agregan, eliminan y reordenan (máximo 50 elementos de 500 caracteres).
+- **Adjuntos**: subir (máx. 10 MB por archivo; Administrador, Operador y Jefatura), descargar (cualquiera que vea la tarea) y eliminar (quien lo subió o un Administrador; el archivo va a la papelera de Drive). Se guardan en la carpeta `Planner Acuerdos/<ID_Plan>` del Drive de la cuenta propietaria y **nunca se comparten**: la descarga pasa por la app, que valida el acceso.
+- Las tarjetas del tablero muestran etiquetas, avance del checklist (☑ n/m) y un clip si hay adjuntos.
+- **Minutas**: al guardar se puede elegir el *plan* y la *columna destino* de los acuerdos nuevos (por defecto, el plan del proyecto y la columna "Acuerdos de minuta"). Editar una minuta no mueve los acuerdos ya existentes.
+
+**Activar adjuntos al actualizar:** en el editor de Apps Script, *Servicios* → agregar **Drive API (v3)** con el identificador `Drive` (el `appsscript.json` ya lo declara), guardar y ejecutar cualquier función desde el editor para **autorizar los nuevos permisos**: `drive.file` (sólo los archivos que crea la app; no da acceso al resto de su Drive) y `script.external_request` (para descargar esos archivos). Después cree una nueva versión del despliegue.
 
 ### Navegación (Fase 2)
 **Mis tareas · Planes · Minutas · Gráficos** (+ Usuarios y Catálogos para el Administrador). Operador y Jefatura inician en *Mis tareas*; Administrador y Lector, en *Planes*. Desde *Planes* se accede a "Todos los acuerdos" y (Administrador) a "Proyectos".
