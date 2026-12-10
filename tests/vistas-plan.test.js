@@ -142,3 +142,70 @@ test('la vista Lista escapa títulos, etiquetas, asignados y columnas', () => {
   sinInyeccion(w);
   assert.match(w.document.getElementById('plan-vista-lista').textContent, /onerror/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 3: Calendario
+// ---------------------------------------------------------------
+test('construirMes arma semanas de lunes a domingo, incluidos bisiestos y cambio de año', () => {
+  const w = cargarApp(OPERADOR, {});
+  const feb = JSON.parse(JSON.stringify(w.construirMes(2028, 2)));
+  assert.equal(feb[0][0], '2028-01-31', 'el 1 de febrero de 2028 es martes');
+  assert.ok(feb.flat().includes('2028-02-29'));
+  assert.ok(feb.every(s => s.length === 7));
+  const jun = JSON.parse(JSON.stringify(w.construirMes(2025, 6))); // 1 de junio de 2025 es domingo
+  assert.equal(jun[0][0], '2025-05-26');
+  assert.equal(jun[0][6], '2025-06-01');
+  assert.equal(jun[jun.length - 1][6], '2025-07-06');
+  const dic = JSON.parse(JSON.stringify(w.construirMes(2026, 12)));
+  assert.equal(dic[dic.length - 1][6], '2027-01-03');
+});
+
+test('tareasPorFecha agrupa por día, también con hora, y omite las sin fecha', () => {
+  const w = cargarApp(OPERADOR, {});
+  const g = JSON.parse(JSON.stringify(w.tareasPorFecha([
+    { ID_Acuerdo: 'A', Fecha_Límite: '2026-03-10' },
+    { ID_Acuerdo: 'B', Fecha_Límite: '2026-03-10 18:30:00' },
+    { ID_Acuerdo: 'C', Fecha_Límite: '' }
+  ])));
+  assert.deepEqual(Object.keys(g), ['2026-03-10']);
+  assert.deepEqual(g['2026-03-10'].map(t => t.ID_Acuerdo), ['A', 'B']);
+});
+
+test('el calendario muestra las tareas en su día, marca vencidas y cerradas, navega y abre el detalle', () => {
+  const hoy = HOY;
+  const datos = plan({ tareas: [
+    { ID_Acuerdo: 'V', Título: 'Vencida', Estatus: 'Pendiente', Fecha_Límite: sumarDias(hoy, -1) + ' 09:00:00', Asignados: [], Etiquetas: [] },
+    { ID_Acuerdo: 'C', Título: 'Cerrada', Estatus: 'Cumplido', Fecha_Límite: hoy, Asignados: [], Etiquetas: [] },
+    { ID_Acuerdo: 'S', Título: 'Sin fecha', Estatus: 'Pendiente', Fecha_Límite: '', Asignados: [], Etiquetas: [] }
+  ] });
+  const w = conPlan(OPERADOR, datos);
+  w.moverMesCalendario('hoy');
+  w.cambiarVistaPlan('calendario');
+  const doc = w.document;
+  const celda = iso => doc.querySelector(`#plan-vista-calendario [data-fecha="${iso}"]`);
+  const chipV = celda(sumarDias(hoy, -1)).querySelector('button[data-id="V"]');
+  assert.ok(chipV, 'la vencida aparece en su día');
+  assert.ok(chipV.classList.contains('vencida'));
+  assert.ok(celda(hoy).querySelector('button[data-id="C"]').classList.contains('cerrada'));
+  assert.ok(celda(hoy).classList.contains('hoy'));
+  assert.match(doc.getElementById('plan-vista-calendario').textContent, /1 tarea sin fecha/);
+
+  const titulo = () => doc.getElementById('calendario-titulo').textContent;
+  const inicial = titulo();
+  doc.querySelector('#plan-vista-calendario [data-mover="1"]').click();
+  assert.notEqual(titulo(), inicial);
+  doc.querySelector('#plan-vista-calendario [data-mover="hoy"]').click();
+  assert.equal(titulo(), inicial);
+
+  celda(hoy).querySelector('button[data-id="C"]').click();
+  assert.ok(w.__llamadas.some(l => l.accion === 'obtenerAcuerdo' && l.args[0] === 'C'));
+});
+
+test('el calendario escapa los títulos', () => {
+  const datos = plan({ tareas: [{ ID_Acuerdo: 'X', Título: XSS, Estatus: 'Pendiente', Fecha_Límite: HOY, Asignados: [], Etiquetas: [] }] });
+  const w = conPlan(OPERADOR, datos);
+  w.moverMesCalendario('hoy');
+  w.cambiarVistaPlan('calendario');
+  sinInyeccion(w);
+  assert.match(w.document.getElementById('plan-vista-calendario').textContent, /onerror/);
+});

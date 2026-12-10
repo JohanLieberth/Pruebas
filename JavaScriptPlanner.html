@@ -928,4 +928,87 @@
       fila.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } });
     });
   }
+
+  // ---------- VISTA CALENDARIO ----------
+  const MESES_UI = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS_UI = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  let MES_CALENDARIO = null;
+
+  function isoLocal(f) {
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  }
+
+  /** Semanas (lunes a domingo) que cubren el mes; incluye días de meses vecinos. */
+  function construirMes(anio, mes) {
+    const primero = new Date(anio, mes - 1, 1);
+    const desfase = (primero.getDay() + 6) % 7; // lunes = 0
+    const ultimo = new Date(anio, mes, 0).getDate();
+    const totalSemanas = Math.ceil((desfase + ultimo) / 7);
+    const semanas = [];
+    for (let s = 0; s < totalSemanas; s++) {
+      const semana = [];
+      for (let d = 0; d < 7; d++) semana.push(isoLocal(new Date(anio, mes - 1, 1 - desfase + s * 7 + d)));
+      semanas.push(semana);
+    }
+    return semanas;
+  }
+
+  /** Agrupa las tareas por su fecha límite (yyyy-MM-dd); las sin fecha se omiten. */
+  function tareasPorFecha(tareas) {
+    const grupos = {};
+    (tareas || []).forEach(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      if (!f) return;
+      (grupos[f] = grupos[f] || []).push(t);
+    });
+    return grupos;
+  }
+
+  function moverMesCalendario(delta) {
+    const hoy = new Date();
+    if (delta === 'hoy' || !MES_CALENDARIO) {
+      MES_CALENDARIO = { anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 };
+    }
+    if (typeof delta === 'number') {
+      const f = new Date(MES_CALENDARIO.anio, MES_CALENDARIO.mes - 1 + delta, 1);
+      MES_CALENDARIO = { anio: f.getFullYear(), mes: f.getMonth() + 1 };
+    }
+    if (PLAN_ACTUAL && VISTA_PLAN === 'calendario') renderizarCalendarioPlan();
+  }
+
+  function renderizarCalendarioPlan() {
+    if (!MES_CALENDARIO) moverMesCalendario('hoy');
+    const { anio, mes } = MES_CALENDARIO;
+    const hoy = hoyLocalISO();
+    const prefijoMes = `${anio}-${String(mes).padStart(2, '0')}`;
+    const grupos = tareasPorFecha(PLAN_ACTUAL.tareas);
+    const sinFecha = (PLAN_ACTUAL.tareas || []).filter(t => !formatearSoloFecha(t.Fecha_Límite)).length;
+    const chip = t => html`<button type="button" class="chip-calendario text-truncate ${tareaVencida(t) ? 'vencida' : ''} ${ESTATUS_CERRADOS_UI.includes(t.Estatus) ? 'cerrada' : ''}" data-id="${t.ID_Acuerdo}" title="${t.Título}">${t.Título}</button>`;
+    const cont = document.getElementById('plan-vista-calendario');
+    cont.innerHTML = html`
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Navegar meses">
+          <button type="button" class="btn btn-outline-secondary" data-mover="-1" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+          <button type="button" class="btn btn-outline-secondary" data-mover="hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary" data-mover="1" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+        </div>
+        <h5 class="mb-0 fw-bold text-capitalize" id="calendario-titulo" aria-live="polite">${MESES_UI[mes - 1]} ${anio}</h5>
+        ${sinFecha ? html`<span class="small text-muted ms-auto">${sinFecha === 1 ? '1 tarea sin fecha' : sinFecha + ' tareas sin fecha'} (consúltalas en Lista)</span>` : ''}
+      </div>
+      <div class="calendario-plan bg-white rounded shadow-sm">
+        <div class="calendario-fila calendario-encabezado">${DIAS_UI.map(d => html`<div class="small fw-bold text-muted text-center py-1">${d}</div>`)}</div>
+        ${construirMes(anio, mes).map(semana => html`
+          <div class="calendario-fila">${semana.map(iso => html`
+            <div class="calendario-dia ${iso.startsWith(prefijoMes) ? '' : 'fuera-mes'} ${iso === hoy ? 'hoy' : ''}" data-fecha="${iso}">
+              <div class="small text-muted numero-dia">${Number(iso.slice(8))}</div>
+              ${(grupos[iso] || []).map(chip)}
+            </div>`)}
+          </div>`)}
+      </div>`;
+    cont.querySelectorAll('[data-mover]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.mover;
+      moverMesCalendario(v === 'hoy' ? 'hoy' : Number(v));
+    }));
+    cont.querySelectorAll('.chip-calendario').forEach(b => b.addEventListener('click', () => navegarA('detalle-acuerdo', b.dataset.id)));
+  }
 </script>

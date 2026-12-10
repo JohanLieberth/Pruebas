@@ -171,4 +171,16 @@
   .chip-etiqueta { display: inline-block; color: #fff; font-size: .65rem; font-weight: 600; border-radius: .25rem; padding: .05rem .4rem; margin: 0 .2rem .2rem 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip-etiqueta.oscuro { color: #212529; }
   .item-checklist.completado .texto-checklist { text-decoration: line-through; color: #6c757d; }
+
+  /* Calendario del plan */
+  .calendario-fila { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .calendario-dia { min-height: 96px; border-top: 1px solid #e9ecef; border-left: 1px solid #e9ecef; padding: 4px; overflow: hidden; }
+  .calendario-dia.fuera-mes { background: #f8f9fa; }
+  .calendario-dia.fuera-mes .numero-dia { opacity: .5; }
+  .calendario-dia.hoy .numero-dia { background: #2b4c7e; color: #fff !important; border-radius: 50%; width: 1.6rem; height: 1.6rem; display: inline-flex; align-items: center; justify-content: center; }
+  .chip-calendario { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid #2b4c7e; background: #eef2f8; border-radius: 4px; font-size: .75rem; padding: 2px 4px; margin-top: 2px; }
+  .chip-calendario.vencida { border-left-color: #dc3545; background: #fbe9eb; color: #842029; }
+  .chip-calendario.cerrada { opacity: .6; text-decoration: line-through; }
+  .chip-calendario:focus-visible { outline: 2px solid #0d6efd; }
+  .fila-lista-plan { cursor: pointer; }
 </style>
