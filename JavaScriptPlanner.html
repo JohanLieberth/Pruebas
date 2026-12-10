@@ -137,11 +137,36 @@
       .archivarPlan(idPlan, archivar);
   }
 
+  // ---------- PESTAÑAS DEL PLAN ----------
+  const VISTAS_PLAN = ['tablero', 'lista', 'calendario', 'graficos'];
+  let VISTA_PLAN = 'tablero';
+
+  /** Muestra la pestaña indicada y la dibuja desde PLAN_ACTUAL (sin ir al servidor). */
+  function cambiarVistaPlan(vista) {
+    VISTA_PLAN = VISTAS_PLAN.includes(vista) ? vista : 'tablero';
+    renderizarVistaPlanActual();
+  }
+
+  function renderizarVistaPlanActual() {
+    document.querySelectorAll('#plan-pestanas [role="tab"]').forEach(b => {
+      const activa = b.dataset.vista === VISTA_PLAN;
+      b.classList.toggle('active', activa);
+      b.setAttribute('aria-selected', activa ? 'true' : 'false');
+    });
+    VISTAS_PLAN.forEach(v => document.getElementById('plan-vista-' + v).classList.toggle('d-none', v !== VISTA_PLAN));
+    if (!PLAN_ACTUAL) return;
+    if (VISTA_PLAN === 'lista' && typeof renderizarListaPlan === 'function') renderizarListaPlan();
+    if (VISTA_PLAN === 'calendario' && typeof renderizarCalendarioPlan === 'function') renderizarCalendarioPlan();
+    if (VISTA_PLAN === 'graficos' && typeof renderizarGraficosPlan === 'function') renderizarGraficosPlan();
+  }
+
   // ---------- TABLERO ----------
   function cargarPlan(idPlan) {
+    // Al abrir otro plan se vuelve al Tablero; al recargar el mismo se conserva la pestaña.
+    if (!PLAN_ACTUAL || PLAN_ACTUAL.plan.ID_Plan !== idPlan) VISTA_PLAN = 'tablero';
     showSpinner('Cargando tablero...');
     API
-      .withSuccessHandler(function(datos) { hideSpinner(); renderizarTablero(datos); })
+      .withSuccessHandler(function(datos) { hideSpinner(); renderizarTablero(datos); renderizarVistaPlanActual(); })
       .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar el plan', true); navegarA('planes'); })
       .obtenerPlan(idPlan);
   }
