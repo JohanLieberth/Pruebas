@@ -413,7 +413,8 @@ test('el panel escapa todo y muestra controles según permisos', () => {
   assert.ok(pl.querySelector('.btn-adjunto-descargar'), 'el Lector sí descarga');
 });
 
-test('marcar, reordenar, agregar y mover desde el panel llaman al servidor', () => {
+test('marcar, reordenar, agregar y mover desde el panel llaman al servidor', async () => {
+  const esperar = () => new Promise(r => setTimeout(r, 0));
   const w = cargarApp(OPERADOR, { obtenerAcuerdo: respuestaDetalle(TODO) });
   w.eval('ACUERDO_ACTUAL_DETALLE_ID = "T1";');
   w.renderizarPanelPlanner(respuestaDetalle(TODO));
@@ -423,21 +424,24 @@ test('marcar, reordenar, agregar y mover desde el panel llaman al servidor', () 
   casilla.dispatchEvent(new w.Event('change', { bubbles: true }));
   assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'marcarItemChecklist').args), ['C1', true]);
 
+  await esperar();
   doc.querySelector('.btn-checklist-subir[data-id="C2"]').click();
   assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'reordenarChecklist').args[1]), ['C2', 'C1']);
 
+  await esperar();
   doc.getElementById('det-checklist-nuevo').value = 'Nuevo paso';
   w.agregarItemChecklistUI();
   assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'agregarItemChecklist').args), ['T1', 'Nuevo paso']);
 
-  const sel = doc.getElementById('det-columna-select');
-  sel.value = 'COL-B';
-  sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await esperar();
+  w.document.getElementById('det-columna-select').value = 'COL-B';
+  w.document.querySelector('.btn-mover-columna').click();
   const mv = w.__llamadas.find(l => l.accion === 'moverTarea');
   assert.equal(mv.args[0], 'T1');
   assert.deepEqual(JSON.parse(JSON.stringify(mv.args[1])), { idColumna: 'COL-B', versionEsperada: 'v1' });
 
-  const e2 = doc.querySelector('.casilla-etiqueta[value="E2"]');
+  await esperar();
+  const e2 = w.document.querySelector('.casilla-etiqueta[value="E2"]');
   e2.checked = true;
   e2.dispatchEvent(new w.Event('change', { bubbles: true }));
   assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'asignarEtiquetas').args[1]).sort(), ['E1', 'E2']);
@@ -512,4 +516,47 @@ test('el formulario de minuta ofrece plan y columna destino y los envía', () =>
   const ll = w.__llamadas.find(l => l.accion === 'crearMinuta');
   assert.equal(ll.args[0].idPlanDestino, 'PLN-1');
   assert.equal(ll.args[0].idColumnaDestino, 'COL-B');
+});
+
+// ---------------------------------------------------------------
+// Revisión final de la Fase 3
+// ---------------------------------------------------------------
+test('subir archivo es un botón accesible con teclado', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  const boton = w.document.querySelector('#det-planner button.btn-subir-adjunto');
+  assert.ok(boton, 'existe un <button> para subir');
+  const input = w.document.getElementById('det-adjunto-input');
+  assert.ok(!input.classList.contains('d-none'), 'el input no está oculto con display:none');
+  let abierto = false;
+  input.click = () => { abierto = true; };
+  boton.click();
+  assert.ok(abierto);
+});
+
+test('cambiar el selector de columna no mueve la tarea hasta pulsar "Mover"', () => {
+  const w = cargarApp(OPERADOR, { obtenerAcuerdo: respuestaDetalle(TODO) });
+  w.eval('ACUERDO_ACTUAL_DETALLE_ID = "T1";');
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  const sel = w.document.getElementById('det-columna-select');
+  sel.value = 'COL-B';
+  sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.equal(w.__llamadas.filter(l => l.accion === 'moverTarea').length, 0);
+  w.document.querySelector('.btn-mover-columna').click();
+  const mv = w.__llamadas.find(l => l.accion === 'moverTarea');
+  assert.deepEqual(JSON.parse(JSON.stringify(mv.args[1])), { idColumna: 'COL-B', versionEsperada: 'v1' });
+});
+
+test('mientras una acción del panel está en curso, sus controles se deshabilitan', () => {
+  let activosAlLlamar = null;
+  const w = cargarApp(OPERADOR, {
+    obtenerAcuerdo: respuestaDetalle(TODO),
+    asignarEtiquetas: () => { activosAlLlamar = w.document.querySelectorAll('#det-planner input:not([disabled]), #det-planner button:not([disabled]), #det-planner select:not([disabled])').length; return { success: true }; }
+  });
+  w.eval('ACUERDO_ACTUAL_DETALLE_ID = "T1";');
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  const e2 = w.document.querySelector('.casilla-etiqueta[value="E2"]');
+  e2.checked = true;
+  e2.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.equal(activosAlLlamar, 0);
 });

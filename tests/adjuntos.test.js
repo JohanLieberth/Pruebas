@@ -80,3 +80,13 @@ test('el manifiesto declara drive.file, solicitudes externas y el servicio avanz
   assert.ok(!m.oauthScopes.includes('https://www.googleapis.com/auth/drive'), 'sin acceso completo a Drive');
   assert.deepEqual(m.dependencies.enabledAdvancedServices, [{ userSymbol: 'Drive', version: 'v3', serviceId: 'drive' }]);
 });
+
+test('un base64 mayor al límite se rechaza antes de decodificarlo', () => {
+  const { sim, tokens, id } = escenario();
+  let decodificaciones = 0;
+  const original = sim.ctx.Utilities.base64Decode;
+  sim.ctx.Utilities.base64Decode = (t) => { decodificaciones++; return original(t); };
+  const enorme = 'A'.repeat(Math.ceil((10 * 1024 * 1024) / 3) * 4 + 8);
+  assert.throws(() => sim.llamar('subirAdjunto', [id, { nombre: 'g.bin', tipoMime: 'application/octet-stream', base64: enorme }], tokens.operadorB), /10 MB/);
+  assert.equal(decodificaciones, 0);
+});

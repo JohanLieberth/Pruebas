@@ -75,6 +75,11 @@ function subirAdjunto_(idAcuerdo, archivo) {
   const nombre = limpiarNombreArchivo_(archivo.nombre);
   const tipo = limpiarTipoMime_(archivo.tipoMime);
   if (!archivo.base64.trim()) throw new Error('El archivo está vacío.');
+  // Se rechaza por longitud ANTES de decodificar (decodificar decenas de MB
+  // en Apps Script consume mucha memoria).
+  if (archivo.base64.length > Math.ceil(ADJUNTO_MAX_BYTES / 3) * 4 + 4) {
+    throw new Error('El archivo excede el máximo de 10 MB.');
+  }
   let bytes;
   try {
     bytes = Utilities.base64Decode(archivo.base64);
