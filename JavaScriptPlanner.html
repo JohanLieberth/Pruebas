@@ -860,14 +860,21 @@
     const cont = document.getElementById('plan-vista-lista');
     const estatus = Array.from(new Set((datos.tareas || []).map(t => t.Estatus).filter(Boolean))).sort();
     const opcion = (valor, texto, actual) => html`<option value="${valor}" ${valor === (actual || '') ? crudo('selected') : ''}>${texto}</option>`;
-    const f = FILTROS_LISTA;
+    // Un filtro cuyo valor ya no existe en las opciones (estatus que nadie tiene,
+    // etiqueta eliminada, persona sin tareas) se descarta: si no, ocultaría todo
+    // mientras el control muestra "Todas".
+    const personas = personasDelPlan(datos.tareas);
+    const f = FILTROS_LISTA = Object.assign({}, FILTROS_LISTA);
+    if (f.estatus && !estatus.includes(f.estatus)) f.estatus = '';
+    if (f.idEtiqueta && !(datos.etiquetas || []).some(e => e.ID_Etiqueta === f.idEtiqueta)) f.idEtiqueta = '';
+    if (f.asignado && f.asignado !== '__sin__' && !personas.includes(f.asignado)) f.asignado = '';
     cont.innerHTML = html`
       <div class="row g-2 mb-3 filtros-lista">
         <div class="col-12 col-md-3"><input type="search" class="form-control form-control-sm" id="lista-filtro-texto" placeholder="Buscar en título o descripción..." aria-label="Buscar tareas" value="${f.texto || ''}"></div>
         <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-etiqueta" aria-label="Filtrar por etiqueta">
           ${opcion('', 'Todas las etiquetas', f.idEtiqueta)}${(datos.etiquetas || []).map(e => opcion(e.ID_Etiqueta, e.Nombre, f.idEtiqueta))}</select></div>
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="lista-filtro-asignado" aria-label="Filtrar por persona asignada">
-          ${opcion('', 'Todas las personas', f.asignado)}${opcion('__sin__', 'Sin asignar', f.asignado)}${personasDelPlan(datos.tareas).map(c => opcion(c, nombrePersonaUI(c), f.asignado))}</select></div>
+          ${opcion('', 'Todas las personas', f.asignado)}${opcion('__sin__', 'Sin asignar', f.asignado)}${personas.map(c => opcion(c, nombrePersonaUI(c), f.asignado))}</select></div>
         <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-estatus" aria-label="Filtrar por progreso">
           ${opcion('', 'Todo el progreso', f.estatus)}${estatus.map(e => opcion(e, e, f.estatus))}</select></div>
         <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-vencimiento" aria-label="Filtrar por vencimiento">

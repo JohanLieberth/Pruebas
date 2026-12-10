@@ -317,3 +317,23 @@ test('el panel de Gráficos muestra Planes activos, Vencidas y la gráfica o tab
   assert.match(doc.getElementById('contenedor-por-plan').textContent, /onerror/);
   sinInyeccion(w);
 });
+
+test('un filtro de Lista que ya no tiene opción (estatus, etiqueta o persona) se descarta al recargar', () => {
+  const w = conPlan(OPERADOR, plan());
+  w.cambiarVistaPlan('lista');
+  const doc = w.document;
+  const cambiar = (id, valor) => { const s = doc.getElementById(id); s.value = valor; s.dispatchEvent(new w.Event('change')); };
+  cambiar('lista-filtro-estatus', 'Pendiente');
+  cambiar('lista-filtro-etiqueta', 'E1');
+  cambiar('lista-filtro-asignado', 'a@x.com');
+  assert.deepEqual(Array.from(doc.querySelectorAll('#lista-plan-cuerpo tr[data-id]'), f => f.dataset.id), ['T1']);
+  // T1 se cumplió, perdió su etiqueta (eliminada del plan) y su asignado
+  const datos = plan({ etiquetas: [] });
+  Object.assign(datos.tareas[0], { Estatus: 'Cumplido', Etiquetas: [], Asignados: [] });
+  w.__respuestas.obtenerPlan = datos;
+  w.cargarPlan('PLN-1');
+  assert.equal(doc.getElementById('lista-filtro-estatus').value, '');
+  assert.equal(doc.getElementById('lista-filtro-etiqueta').value, '');
+  assert.equal(doc.getElementById('lista-filtro-asignado').value, '');
+  assert.deepEqual(Array.from(doc.querySelectorAll('#lista-plan-cuerpo tr[data-id]'), f => f.dataset.id), ['T1', 'T2']);
+});
