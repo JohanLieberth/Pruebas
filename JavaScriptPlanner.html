@@ -154,6 +154,7 @@
       b.setAttribute('aria-selected', activa ? 'true' : 'false');
     });
     VISTAS_PLAN.forEach(v => document.getElementById('plan-vista-' + v).classList.toggle('d-none', v !== VISTA_PLAN));
+    if (VISTA_PLAN !== 'graficos' && typeof destruirGraficasPlan === 'function') destruirGraficasPlan();
     if (!PLAN_ACTUAL) return;
     if (VISTA_PLAN === 'lista' && typeof renderizarListaPlan === 'function') renderizarListaPlan();
     if (VISTA_PLAN === 'calendario' && typeof renderizarCalendarioPlan === 'function') renderizarCalendarioPlan();
@@ -1010,5 +1011,98 @@
       moverMesCalendario(v === 'hoy' ? 'hoy' : Number(v));
     }));
     cont.querySelectorAll('.chip-calendario').forEach(b => b.addEventListener('click', () => navegarA('detalle-acuerdo', b.dataset.id)));
+  }
+
+  // ---------- VISTA GRÁFICOS DEL PLAN ----------
+  let GRAFICAS_PLAN = [];
+  const COLORES_ESTATUS_UI = { 'Pendiente': '#ffc107', 'En Proceso': '#0d6efd', 'Cumplido': '#198754', 'Cancelado': '#6c757d' };
+
+  /**
+   * Estadísticas del plan sobre sus tareas visibles.
+   * porAsignado: tareas abiertas por persona (correo '' = sin asignar), de mayor a menor, máximo 10.
+   */
+  function estadisticasPlan(tareas, columnas, hoyISO) {
+    const porEstatus = {};
+    const conteoAsignado = {};
+    const lista = tareas || [];
+    lista.forEach(t => {
+      porEstatus[t.Estatus] = (porEstatus[t.Estatus] || 0) + 1;
+      if (ESTATUS_CERRADOS_UI.includes(t.Estatus)) return;
+      const asignados = (t.Asignados || []).length ? t.Asignados : [''];
+      asignados.forEach(c => { conteoAsignado[c] = (conteoAsignado[c] || 0) + 1; });
+    });
+    const porColumna = (columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0))
+      .map(c => ({ nombre: c.Nombre, n: lista.filter(t => t.ID_Columna === c.ID_Columna).length }));
+    const porAsignado = Object.keys(conteoAsignado).map(c => ({ correo: c, abiertas: conteoAsignado[c] }))
+      .sort((a, b) => (b.abiertas - a.abiertas) || ((a.correo === '') - (b.correo === '')) || a.correo.localeCompare(b.correo))
+      .slice(0, 10);
+    const vencidas = lista.filter(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      return !ESTATUS_CERRADOS_UI.includes(t.Estatus) && !!f && f < hoyISO;
+    }).sort((a, b) => formatearSoloFecha(a.Fecha_Límite) < formatearSoloFecha(b.Fecha_Límite) ? -1 : 1);
+    return { porEstatus, porColumna, porAsignado, vencidas };
+  }
+
+  function destruirGraficasPlan() {
+    GRAFICAS_PLAN.forEach(g => { try { g.destroy(); } catch (e) { /* ya destruida */ } });
+    GRAFICAS_PLAN = [];
+  }
+
+  /** Tabla accesible con las mismas cifras de una gráfica (respaldo sin Chart.js). */
+  function tablaCifras(encabezado, filas) {
+    return html`<table class="table table-sm small mb-0"><thead><tr><th scope="col">${encabezado}</th><th scope="col" class="text-end">Tareas</th></tr></thead>
+      <tbody>${filas.map(f => html`<tr><td class="text-break">${f[0]}</td><td class="text-end">${f[1]}</td></tr>`)}</tbody></table>`;
+  }
+
+  function renderizarGraficosPlan() {
+    destruirGraficasPlan();
+    const cont = document.getElementById('plan-vista-graficos');
+    const tareas = PLAN_ACTUAL.tareas || [];
+    if (!tareas.length) {
+      cont.innerHTML = html`<div class="text-center text-muted py-5">No hay tareas en este plan para graficar.</div>`;
+      return;
+    }
+    const e = estadisticasPlan(tareas, PLAN_ACTUAL.columnas, hoyLocalISO());
+    const estatus = Object.keys(e.porEstatus);
+    const nombreAsignado = c => c ? nombrePersonaUI(c) : 'Sin asignar';
+    const conChart = typeof window.Chart === 'function';
+    const tarjeta = (titulo, id, tabla) => html`
+      <div class="col-12 col-lg-4"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="fw-bold mb-3">${titulo}</h6>
+        ${conChart ? html`<div style="height:240px"><canvas id="${id}" role="img" aria-label="${titulo}"></canvas></div>` : tabla}
+      </div></div></div>`;
+    cont.innerHTML = html`
+      <div class="row g-3 mb-3">
+        ${tarjeta('Progreso', 'grafica-plan-estatus', tablaCifras('Progreso', estatus.map(k => [k, e.porEstatus[k]])))}
+        ${tarjeta('Tareas por columna', 'grafica-plan-columnas', tablaCifras('Columna', e.porColumna.map(c => [c.nombre, c.n])))}
+        ${tarjeta('Tareas abiertas por persona', 'grafica-plan-asignados', tablaCifras('Persona', e.porAsignado.map(a => [nombreAsignado(a.correo), a.abiertas])))}
+      </div>
+      <div class="card border-0 shadow-sm"><div class="card-body">
+        <h6 class="fw-bold mb-2 text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Vencidas (${e.vencidas.length})</h6>
+        <div id="graficos-vencidas" class="list-group list-group-flush small">
+          ${e.vencidas.length ? e.vencidas.map(t => html`
+            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between gap-2" data-id="${t.ID_Acuerdo}">
+              <span class="text-break">${t.Título}</span><span class="text-danger text-nowrap">${formatearSoloFecha(t.Fecha_Límite)}</span>
+            </button>`) : html`<span class="text-muted">No hay tareas vencidas.</span>`}
+        </div>
+      </div></div>`;
+    cont.querySelectorAll('#graficos-vencidas [data-id]').forEach(b => b.addEventListener('click', () => navegarA('detalle-acuerdo', b.dataset.id)));
+    if (!conChart) return;
+    const opciones = extra => Object.assign({ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }, extra || {});
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-estatus'), {
+      type: 'doughnut',
+      data: { labels: estatus, datasets: [{ data: estatus.map(k => e.porEstatus[k]), backgroundColor: estatus.map(k => COLORES_ESTATUS_UI[k] || '#adb5bd') }] },
+      options: opciones({ plugins: { legend: { position: 'bottom' } } })
+    }));
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-columnas'), {
+      type: 'bar',
+      data: { labels: e.porColumna.map(c => c.nombre), datasets: [{ label: 'Tareas', data: e.porColumna.map(c => c.n), backgroundColor: colorSeguro(PLAN_ACTUAL.plan.Color), borderRadius: 4 }] },
+      options: opciones({ scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } })
+    }));
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-asignados'), {
+      type: 'bar',
+      data: { labels: e.porAsignado.map(a => nombreAsignado(a.correo)), datasets: [{ label: 'Abiertas', data: e.porAsignado.map(a => a.abiertas), backgroundColor: '#2b4c7e', borderRadius: 4 }] },
+      options: opciones({ indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } })
+    }));
   }
 </script>

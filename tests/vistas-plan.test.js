@@ -209,3 +209,52 @@ test('el calendario escapa los títulos', () => {
   sinInyeccion(w);
   assert.match(w.document.getElementById('plan-vista-calendario').textContent, /onerror/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 4: Gráficos del plan
+// ---------------------------------------------------------------
+test('estadisticasPlan cuenta por progreso, columna (con ceros), asignado abierto y vencidas', () => {
+  const w = cargarApp(OPERADOR, {});
+  const columnas = [{ ID_Columna: 'B', Nombre: 'Dos', Orden: 2000 }, { ID_Columna: 'A', Nombre: 'Uno', Orden: 1000 }, { ID_Columna: 'Z', Nombre: 'Vacía', Orden: 3000 }];
+  const tareas = [
+    { ID_Acuerdo: '1', ID_Columna: 'A', Estatus: 'Pendiente', Fecha_Límite: '2026-03-01', Asignados: ['a@x.com', 'b@x.com'] },
+    { ID_Acuerdo: '2', ID_Columna: 'A', Estatus: 'En Proceso', Fecha_Límite: '2026-02-01 10:00:00', Asignados: ['a@x.com'] },
+    { ID_Acuerdo: '3', ID_Columna: 'B', Estatus: 'Cumplido', Fecha_Límite: '2026-01-01', Asignados: ['b@x.com'] },
+    { ID_Acuerdo: '4', ID_Columna: 'B', Estatus: 'Pendiente', Fecha_Límite: '', Asignados: [] }
+  ];
+  const e = JSON.parse(JSON.stringify(w.estadisticasPlan(tareas, columnas, '2026-03-10')));
+  assert.deepEqual(e.porEstatus, { 'Pendiente': 2, 'En Proceso': 1, 'Cumplido': 1 });
+  assert.deepEqual(e.porColumna, [{ nombre: 'Uno', n: 2 }, { nombre: 'Dos', n: 2 }, { nombre: 'Vacía', n: 0 }]);
+  assert.deepEqual(e.porAsignado, [{ correo: 'a@x.com', abiertas: 2 }, { correo: 'b@x.com', abiertas: 1 }, { correo: '', abiertas: 1 }]);
+  assert.deepEqual(e.vencidas.map(t => t.ID_Acuerdo), ['2', '1']);
+});
+
+test('sin Chart.js la vista Gráficos muestra tablas y la lista de vencidas, con texto escapado', () => {
+  const datos = plan({ columnas: [{ ID_Columna: 'COL-A', Nombre: XSS, Orden: 1000 }], tareas: [
+    { ID_Acuerdo: 'T1', Título: XSS, ID_Columna: 'COL-A', Estatus: 'Pendiente', Avance: 0, Fecha_Límite: '2000-01-01', Asignados: [XSS], Etiquetas: [] }
+  ] });
+  const w = conPlan(OPERADOR, datos);
+  w.cambiarVistaPlan('graficos');
+  const cont = w.document.getElementById('plan-vista-graficos');
+  assert.ok(cont.querySelectorAll('table').length >= 3, 'tablas de respaldo');
+  assert.ok(cont.querySelector('#graficos-vencidas button[data-id="T1"]'));
+  sinInyeccion(w);
+});
+
+test('con Chart.js se dibujan 3 gráficas y cambiar de pestaña no las acumula', () => {
+  const w = conPlan(OPERADOR, plan());
+  w.eval(`
+    window.__vivas = 0; window.__etiquetas = [];
+    window.Chart = function (canvas, cfg) { window.__vivas++; window.__etiquetas.push(...cfg.data.labels); this.destroy = () => { window.__vivas--; }; };
+  `);
+  for (let i = 0; i < 3; i++) { w.cambiarVistaPlan('graficos'); w.cambiarVistaPlan('lista'); }
+  w.cambiarVistaPlan('graficos');
+  assert.equal(w.__vivas, 3);
+  assert.ok(Array.from(w.__etiquetas).includes('Por hacer'), 'Chart recibe el texto original');
+});
+
+test('la vista Gráficos de un plan sin tareas muestra un mensaje', () => {
+  const w = conPlan(OPERADOR, plan({ tareas: [] }));
+  w.cambiarVistaPlan('graficos');
+  assert.match(w.document.getElementById('plan-vista-graficos').textContent, /No hay tareas/);
+});
