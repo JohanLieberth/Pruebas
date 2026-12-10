@@ -158,7 +158,7 @@ test('las tarjetas traen etiquetas, avance del checklist y número de adjuntos',
   sim.llamar('marcarItemChecklist', [i1, true], tokens.operadorA);
   sim.llamar('subirAdjunto', [id, { nombre: 'x.txt', tipoMime: 'text/plain', base64: Buffer.from('x').toString('base64') }], tokens.operadorA);
   const t = sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).tareas.find(x => x.ID_Acuerdo === id);
-  assert.deepEqual(JSON.parse(JSON.stringify(t.Etiquetas)), [{ Nombre: 'Urgente', Color: '#d63384' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(t.Etiquetas)), [{ ID_Etiqueta: e, Nombre: 'Urgente', Color: '#d63384' }]);
   assert.equal(t.ChecklistHechos, 1);
   assert.equal(t.ChecklistTotal, 2);
   assert.equal(t.NumAdjuntos, 1);

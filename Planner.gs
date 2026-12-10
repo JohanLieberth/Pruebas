@@ -1055,7 +1055,7 @@ function asignarEtiquetas_(idAcuerdo, idsEtiqueta) {
 function resumenTarjeta_(idAcuerdo) {
   const items = checklistDe_(idAcuerdo);
   return {
-    Etiquetas: etiquetasDeTarea_(idAcuerdo).map(function (e) { return { Nombre: e.Nombre, Color: e.Color }; }),
+    Etiquetas: etiquetasDeTarea_(idAcuerdo).map(function (e) { return { ID_Etiqueta: e.ID_Etiqueta, Nombre: e.Nombre, Color: e.Color }; }),
     ChecklistHechos: items.filter(function (i) { return i.Completado; }).length,
     ChecklistTotal: items.length,
     NumAdjuntos: tabla_(HOJAS.ADJUNTOS).filtrarPor('ID_Acuerdo', String(idAcuerdo).trim()).length

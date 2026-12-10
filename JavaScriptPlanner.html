@@ -163,7 +163,7 @@
   // ---------- TABLERO ----------
   function cargarPlan(idPlan) {
     // Al abrir otro plan se vuelve al Tablero; al recargar el mismo se conserva la pestaña.
-    if (!PLAN_ACTUAL || PLAN_ACTUAL.plan.ID_Plan !== idPlan) VISTA_PLAN = 'tablero';
+    if (!PLAN_ACTUAL || PLAN_ACTUAL.plan.ID_Plan !== idPlan) { VISTA_PLAN = 'tablero'; FILTROS_LISTA = {}; }
     showSpinner('Cargando tablero...');
     API
       .withSuccessHandler(function(datos) { hideSpinner(); renderizarTablero(datos); renderizarVistaPlanActual(); })
@@ -797,5 +797,135 @@
     cont.innerHTML = html`
       ${GRUPOS_MIS_TAREAS.map(g => htmlGrupoMisTareas(g, grupos[g], g === 'Vencidas' ? 'text-danger' : ''))}
       ${htmlGrupoMisTareas('De mi área', deMiArea, 'text-secondary')}`;
+  }
+
+  // ---------- VISTA LISTA ----------
+  let FILTROS_LISTA = {};
+
+  /** Suma días a una fecha ISO (yyyy-MM-dd) en hora local. */
+  function sumarDiasISO(iso, n) {
+    const [a, m, d] = iso.split('-').map(Number);
+    const f = new Date(a, m - 1, d + n);
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  }
+
+  /**
+   * Filtra y ordena las tareas del plan (por fecha ascendente, sin fecha al final).
+   * filtros: {texto, idEtiqueta, asignado ('__sin__' = sin asignar), estatus,
+   *           vencimiento: ''|'vencidas'|'hoy'|'semana'|'sinfecha'}
+   */
+  function filtrarTareasPlan(tareas, filtros, hoyISO) {
+    const f = filtros || {};
+    const texto = String(f.texto || '').trim().toLowerCase();
+    const limiteSemana = sumarDiasISO(hoyISO, 7);
+    return (tareas || []).filter(t => {
+      const fecha = formatearSoloFecha(t.Fecha_Límite);
+      const abierta = !ESTATUS_CERRADOS_UI.includes(t.Estatus);
+      const asignados = t.Asignados || [];
+      if (texto && !(String(t.Título || '') + ' ' + String(t.Descripción || '')).toLowerCase().includes(texto)) return false;
+      if (f.idEtiqueta && !(t.Etiquetas || []).some(e => e.ID_Etiqueta === f.idEtiqueta)) return false;
+      if (f.asignado === '__sin__' && asignados.length) return false;
+      if (f.asignado && f.asignado !== '__sin__' && !asignados.includes(f.asignado)) return false;
+      if (f.estatus && t.Estatus !== f.estatus) return false;
+      switch (f.vencimiento) {
+        case 'vencidas': return abierta && !!fecha && fecha < hoyISO;
+        case 'hoy': return abierta && fecha === hoyISO;
+        case 'semana': return abierta && !!fecha && fecha >= hoyISO && fecha <= limiteSemana;
+        case 'sinfecha': return !fecha;
+        default: return true;
+      }
+    }).sort((a, b) => {
+      const fa = formatearSoloFecha(a.Fecha_Límite), fb = formatearSoloFecha(b.Fecha_Límite);
+      if (fa === fb) return String(a.Título || '').localeCompare(String(b.Título || ''));
+      if (!fa) return 1;
+      if (!fb) return -1;
+      return fa < fb ? -1 : 1;
+    });
+  }
+
+  function personasDelPlan(tareas) {
+    const set = new Set();
+    (tareas || []).forEach(t => (t.Asignados || []).forEach(c => set.add(c)));
+    return Array.from(set).sort();
+  }
+
+  function nombrePersonaUI(correo) {
+    const p = (PERSONAS_CACHE || []).find(x => x.correo === String(correo).toLowerCase());
+    return p ? p.nombre : correo;
+  }
+
+  function renderizarListaPlan() {
+    const datos = PLAN_ACTUAL;
+    const cont = document.getElementById('plan-vista-lista');
+    const estatus = Array.from(new Set((datos.tareas || []).map(t => t.Estatus).filter(Boolean))).sort();
+    const opcion = (valor, texto, actual) => html`<option value="${valor}" ${valor === (actual || '') ? crudo('selected') : ''}>${texto}</option>`;
+    const f = FILTROS_LISTA;
+    cont.innerHTML = html`
+      <div class="row g-2 mb-3 filtros-lista">
+        <div class="col-12 col-md-3"><input type="search" class="form-control form-control-sm" id="lista-filtro-texto" placeholder="Buscar en título o descripción..." aria-label="Buscar tareas" value="${f.texto || ''}"></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-etiqueta" aria-label="Filtrar por etiqueta">
+          ${opcion('', 'Todas las etiquetas', f.idEtiqueta)}${(datos.etiquetas || []).map(e => opcion(e.ID_Etiqueta, e.Nombre, f.idEtiqueta))}</select></div>
+        <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="lista-filtro-asignado" aria-label="Filtrar por persona asignada">
+          ${opcion('', 'Todas las personas', f.asignado)}${opcion('__sin__', 'Sin asignar', f.asignado)}${personasDelPlan(datos.tareas).map(c => opcion(c, nombrePersonaUI(c), f.asignado))}</select></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-estatus" aria-label="Filtrar por progreso">
+          ${opcion('', 'Todo el progreso', f.estatus)}${estatus.map(e => opcion(e, e, f.estatus))}</select></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-vencimiento" aria-label="Filtrar por vencimiento">
+          ${opcion('', 'Cualquier fecha', f.vencimiento)}${opcion('vencidas', 'Vencidas', f.vencimiento)}${opcion('hoy', 'Vencen hoy', f.vencimiento)}${opcion('semana', 'Próximos 7 días', f.vencimiento)}${opcion('sinfecha', 'Sin fecha', f.vencimiento)}</select></div>
+      </div>
+      <div class="table-responsive bg-white rounded shadow-sm">
+        <table class="table table-hover align-middle small mb-0 tabla-lista-plan">
+          <thead class="table-light"><tr>
+            <th scope="col">Título</th><th scope="col">Columna</th><th scope="col">Asignados</th><th scope="col">Etiquetas</th>
+            <th scope="col">Prioridad</th><th scope="col">Progreso</th><th scope="col" style="min-width:110px">Avance</th><th scope="col">Fecha límite</th>
+          </tr></thead>
+          <tbody id="lista-plan-cuerpo"></tbody>
+        </table>
+      </div>`;
+    const leer = () => {
+      FILTROS_LISTA = {
+        texto: document.getElementById('lista-filtro-texto').value,
+        idEtiqueta: document.getElementById('lista-filtro-etiqueta').value,
+        asignado: document.getElementById('lista-filtro-asignado').value,
+        estatus: document.getElementById('lista-filtro-estatus').value,
+        vencimiento: document.getElementById('lista-filtro-vencimiento').value
+      };
+      renderizarCuerpoLista();
+    };
+    document.getElementById('lista-filtro-texto').addEventListener('input', leer);
+    cont.querySelectorAll('select').forEach(s => s.addEventListener('change', leer));
+    renderizarCuerpoLista();
+  }
+
+  function renderizarCuerpoLista() {
+    const datos = PLAN_ACTUAL;
+    const columnas = {};
+    (datos.columnas || []).forEach(c => { columnas[c.ID_Columna] = c.Nombre; });
+    const tareas = filtrarTareasPlan(datos.tareas, FILTROS_LISTA, hoyLocalISO());
+    const cuerpo = document.getElementById('lista-plan-cuerpo');
+    if (!tareas.length) {
+      const total = (datos.tareas || []).length;
+      cuerpo.innerHTML = html`<tr><td colspan="8" class="text-center text-muted py-4">${total ? 'Ninguna tarea coincide con los filtros.' : 'No hay tareas en este plan.'}</td></tr>`;
+      return;
+    }
+    cuerpo.innerHTML = html`${tareas.map(t => {
+      const fecha = formatearSoloFecha(t.Fecha_Límite);
+      const asignados = t.Asignados || [];
+      return html`
+        <tr data-id="${t.ID_Acuerdo}" tabindex="0" role="button" class="fila-lista-plan" aria-label="${'Abrir tarea: ' + t.Título}">
+          <td class="fw-semibold text-break">${t.Título}</td>
+          <td class="text-muted">${columnas[t.ID_Columna] || ''}</td>
+          <td>${asignados.length ? asignados.map(c => html`<span class="iniciales" title="${c}">${iniciales(c)}</span>`) : html`<span class="text-muted">—</span>`}</td>
+          <td>${(t.Etiquetas || []).map(chipEtiqueta)}</td>
+          <td>${t.Prioridad || ''}</td>
+          <td><span class="badge ${obtenerBadgeClassEstatus(t.Estatus)}">${t.Estatus}</span></td>
+          <td>${barraAvance(t.Avance, t.Estatus)}</td>
+          <td class="${tareaVencida(t) ? 'text-danger fw-semibold' : ''}">${fecha || html`<span class="text-muted">Sin fecha</span>`}</td>
+        </tr>`;
+    })}`;
+    cuerpo.querySelectorAll('tr[data-id]').forEach(fila => {
+      const abrir = () => navegarA('detalle-acuerdo', fila.dataset.id);
+      fila.addEventListener('click', abrir);
+      fila.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } });
+    });
   }
 </script>
