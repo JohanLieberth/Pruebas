@@ -59,7 +59,8 @@ function tabla_(nombreHoja) {
     filas: function () { return leer(); },
     buscarPor: function (campo, valor) {
       const objetivo = String(valor === undefined || valor === null ? '' : valor).trim();
-      return leer().find(function (f) { return String(f[campo]).trim() === objetivo; }) || null;
+      const coincidencias = api.indice(campo)[objetivo];
+      return coincidencias && coincidencias.length ? coincidencias[0] : null;
     },
     filtrarPor: function (campo, valor) {
       const objetivo = String(valor === undefined || valor === null ? '' : valor).trim();

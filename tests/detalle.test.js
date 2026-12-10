@@ -131,3 +131,38 @@ test('no se aplica a una tarea una etiqueta de otro plan', () => {
   assert.throws(() => sim.llamar('asignarEtiquetas', [id, [ajena]], tokens.operadorA), /otro plan/);
   assert.throws(() => sim.llamar('asignarEtiquetas', [id, ['ETQ-NO-EXISTE']], tokens.operadorA), /otro plan/);
 });
+
+// ---------------------------------------------------------------
+// Tarea 4: datos del panel y de las tarjetas
+// ---------------------------------------------------------------
+test('obtenerAcuerdo trae plan, columnas, etiquetas del plan, asignados y permisos por rol', () => {
+  const { sim, tokens, idPlan, id } = planConTarea();
+  sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA);
+  const a = sim.llamar('obtenerAcuerdo', [id], tokens.operadorA);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.plan)), { ID_Plan: idPlan, Nombre: 'RH', Color: '#2b4c7e' });
+  assert.deepEqual(Array.from(a.columnas, c => c.Nombre), ['Tareas pendientes']);
+  assert.deepEqual(Array.from(a.etiquetasPlan, e => e.Nombre), ['Urgente']);
+  assert.deepEqual(Array.from(a.asignados), ['op.a@ejemplo.com', 'jef@ejemplo.com']);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.permisos)), { editar: true, gestionar: true, mover: true, adminPlan: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(sim.llamar('obtenerAcuerdo', [id], tokens.jefatura).permisos)), { editar: true, gestionar: false, mover: false, adminPlan: false });
+  sim.llamar('archivarPlan', [idPlan, true], tokens.operadorA);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.operadorA).permisos.mover, false);
+});
+
+test('las tarjetas traen etiquetas, avance del checklist y número de adjuntos', () => {
+  const { sim, tokens, idPlan, id } = planConTarea();
+  const e = sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA).idEtiqueta;
+  sim.llamar('asignarEtiquetas', [id, [e]], tokens.operadorA);
+  const i1 = sim.llamar('agregarItemChecklist', [id, 'a'], tokens.operadorA).idItem;
+  sim.llamar('agregarItemChecklist', [id, 'b'], tokens.operadorA);
+  sim.llamar('marcarItemChecklist', [i1, true], tokens.operadorA);
+  sim.llamar('subirAdjunto', [id, { nombre: 'x.txt', tipoMime: 'text/plain', base64: Buffer.from('x').toString('base64') }], tokens.operadorA);
+  const t = sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).tareas.find(x => x.ID_Acuerdo === id);
+  assert.deepEqual(JSON.parse(JSON.stringify(t.Etiquetas)), [{ Nombre: 'Urgente', Color: '#d63384' }]);
+  assert.equal(t.ChecklistHechos, 1);
+  assert.equal(t.ChecklistTotal, 2);
+  assert.equal(t.NumAdjuntos, 1);
+  const m = sim.llamar('listarMisTareas', [], tokens.jefatura).asignadas.find(x => x.ID_Acuerdo === id);
+  assert.equal(m.ChecklistTotal, 2);
+  assert.equal(m.Etiquetas.length, 1);
+});

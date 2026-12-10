@@ -347,7 +347,7 @@ function tareasVisiblesPorPlan_(sesion) {
 
 function tareasVisiblesDelPlan_(idPlan, sesion, grupos) {
   return ((grupos || tareasVisiblesPorPlan_(sesion))[idPlan] || []).map(function (a) {
-    const o = limpiarFila_(presentarAcuerdo_(a));
+    const o = Object.assign(limpiarFila_(presentarAcuerdo_(a)), resumenTarjeta_(a.ID_Acuerdo));
     o.Asignados = asignadosDe_(a.ID_Acuerdo);
     return o;
   });
@@ -807,7 +807,7 @@ function listarPersonasAsignables_() {
 // ==========================================
 
 function presentarTareaConPlan_(a, planes) {
-  const o = limpiarFila_(presentarAcuerdo_(a));
+  const o = Object.assign(limpiarFila_(presentarAcuerdo_(a)), resumenTarjeta_(a.ID_Acuerdo));
   const plan = planes[String(a.ID_Plan || '').trim()];
   o.Asignados = asignadosDe_(a.ID_Acuerdo);
   o.NombrePlan = plan ? String(plan.Nombre) : '';
@@ -1044,4 +1044,39 @@ function asignarEtiquetas_(idAcuerdo, idsEtiqueta) {
     deseadas.forEach(function (idE) { tabla_(HOJAS.ETIQUETAS_TAREA).agregar({ 'ID_Acuerdo': id, 'ID_Etiqueta': idE }); });
     return { success: true };
   }, 10000);
+}
+
+// ==========================================
+// DATOS ENRIQUECIDOS PARA PANEL Y TARJETAS
+// ==========================================
+
+/** Resumen para tarjetas: etiquetas, avance del checklist y número de adjuntos. */
+function resumenTarjeta_(idAcuerdo) {
+  const items = checklistDe_(idAcuerdo);
+  return {
+    Etiquetas: etiquetasDeTarea_(idAcuerdo).map(function (e) { return { Nombre: e.Nombre, Color: e.Color }; }),
+    ChecklistHechos: items.filter(function (i) { return i.Completado; }).length,
+    ChecklistTotal: items.length,
+    NumAdjuntos: tabla_(HOJAS.ADJUNTOS).filtrarPor('ID_Acuerdo', String(idAcuerdo).trim()).length
+  };
+}
+
+/** Datos del plan para el panel de una tarea ya autorizada. */
+function datosPlannerDeTarea_(acuerdo, sesion) {
+  const id = String(acuerdo.ID_Acuerdo).trim();
+  const plan = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', acuerdo.ID_Plan);
+  const editorTablero = sesion.rol === ROLES.ADMINISTRADOR || sesion.rol === ROLES.OPERADOR;
+  const archivado = !!plan && String(plan.Estatus).trim() === 'Archivado';
+  return {
+    asignados: asignadosDe_(id),
+    etiquetasPlan: plan ? etiquetasDePlan_(plan.ID_Plan) : [],
+    plan: plan ? { ID_Plan: plan.ID_Plan, Nombre: String(plan.Nombre), Color: colorEtiqueta_(plan.Color) } : null,
+    columnas: plan ? columnasDelPlan_(plan.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: c.Nombre }; }) : [],
+    permisos: {
+      editar: sesion.rol !== ROLES.LECTOR,
+      gestionar: editorTablero,
+      mover: editorTablero && !!plan && !archivado,
+      adminPlan: !!plan && puedeAdministrarPlan_(plan, sesion)
+    }
+  };
 }

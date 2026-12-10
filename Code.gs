@@ -1398,7 +1398,7 @@ function obtenerAcuerdo_(idAcuerdo) {
     });
   const notificaciones = getSheetData_(HOJAS.LOG_NOTIFICACIONES).filter(l => String(l.ID_Acuerdo).trim() === id);
 
-  return {
+  return Object.assign(datosPlannerDeTarea_(acuerdo, sesion), {
     acuerdo: presentarAcuerdo_(acuerdo),
     checklist: checklistDe_(id),
     etiquetas: etiquetasDeTarea_(id),
@@ -1406,7 +1406,7 @@ function obtenerAcuerdo_(idAcuerdo) {
     comentarios,
     notificaciones,
     transicionesPermitidas: transicionesPermitidas_(String(acuerdo.Estatus).trim(), sesion)
-  };
+  });
 }
 
 /**
