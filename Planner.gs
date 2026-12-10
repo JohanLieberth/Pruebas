@@ -845,3 +845,99 @@ function listarMisTareas_() {
   });
   return { asignadas: asignadas, deMiArea: deMiArea };
 }
+
+// ==========================================
+// CHECKLIST DE TAREAS
+// ==========================================
+const CHECKLIST_TEXTO_MAX = 500;
+const CHECKLIST_MAX_ITEMS = 50;
+
+/** Rechaza al Lector: sólo consulta. */
+function exigirEdicionTarea_(sesion) {
+  if (sesion.rol === ROLES.LECTOR) throw new Error('El rol Lector no puede modificar tareas.');
+}
+
+function checklistDe_(idAcuerdo) {
+  return tabla_(HOJAS.CHECKLIST).filtrarPor('ID_Acuerdo', String(idAcuerdo || '').trim())
+    .slice()
+    .sort(function (a, b) { return (Number(a.Orden) || 0) - (Number(b.Orden) || 0); })
+    .map(function (i) {
+      return {
+        ID_Item: i.ID_Item, Texto: String(i.Texto), Completado: String(i.Completado).trim() === 'Sí',
+        Orden: Number(i.Orden) || 0, Completado_Por: String(i.Completado_Por || ''), Fecha_Completado: String(i.Fecha_Completado || '')
+      };
+    });
+}
+
+/** Elemento + tarea dueña, verificando que la tarea sea visible para la sesión. */
+function itemAutorizado_(idItem, sesion) {
+  const item = tabla_(HOJAS.CHECKLIST).buscarPor('ID_Item', idItem);
+  if (!item) throw new Error('Acuerdo no encontrado o sin acceso.');
+  obtenerAcuerdoAutorizado_(sesion, item.ID_Acuerdo);
+  return item;
+}
+
+function validarTextoChecklist_(texto) {
+  const t = String(texto === undefined || texto === null ? '' : texto).trim();
+  if (!t) throw new Error('El texto del elemento es obligatorio.');
+  if (t.length > CHECKLIST_TEXTO_MAX) throw new Error('El elemento excede ' + CHECKLIST_TEXTO_MAX + ' caracteres.');
+  return t;
+}
+
+function agregarItemChecklist_(idAcuerdo, texto) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'editar el checklist');
+  const t = validarTextoChecklist_(texto);
+  return conBloqueo_(function () {
+    const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+    const id = String(tarea.ID_Acuerdo).trim();
+    const actuales = checklistDe_(id);
+    if (actuales.length >= CHECKLIST_MAX_ITEMS) throw new Error('El checklist admite como máximo ' + CHECKLIST_MAX_ITEMS + ' elementos.');
+    const idItem = generarIDUnico_(HOJAS.CHECKLIST, 'CHK');
+    const orden = actuales.length ? actuales[actuales.length - 1].Orden + ORDEN_PASO : ORDEN_PASO;
+    tabla_(HOJAS.CHECKLIST).agregar({ 'ID_Item': idItem, 'ID_Acuerdo': id, 'Texto': t, 'Completado': 'No', 'Orden': orden, 'Completado_Por': '', 'Fecha_Completado': '' });
+    return { success: true, idItem: idItem };
+  }, 10000);
+}
+
+function marcarItemChecklist_(idItem, completado) {
+  const sesion = validarSesion_();
+  exigirEdicionTarea_(sesion);
+  return conBloqueo_(function () {
+    const item = itemAutorizado_(idItem, sesion);
+    tabla_(HOJAS.CHECKLIST).actualizar(item._fila, completado
+      ? { 'Completado': 'Sí', 'Completado_Por': normalizarCorreo_(sesion.email), 'Fecha_Completado': formatDate_(new Date()) }
+      : { 'Completado': 'No', 'Completado_Por': '', 'Fecha_Completado': '' });
+    return { success: true };
+  }, 10000);
+}
+
+function eliminarItemChecklist_(idItem) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'editar el checklist');
+  return conBloqueo_(function () {
+    const item = itemAutorizado_(idItem, sesion);
+    tabla_(HOJAS.CHECKLIST).eliminarFilas([item._fila]);
+    return { success: true };
+  }, 10000);
+}
+
+function reordenarChecklist_(idAcuerdo, idsEnOrden) {
+  const sesion = validarSesion_();
+  exigirRolEditorTablero_(sesion, 'editar el checklist');
+  return conBloqueo_(function () {
+    const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+    const filas = tabla_(HOJAS.CHECKLIST).filtrarPor('ID_Acuerdo', String(tarea.ID_Acuerdo).trim());
+    const actuales = filas.map(function (f) { return String(f.ID_Item).trim(); });
+    const ids = Array.isArray(idsEnOrden) ? idsEnOrden.map(function (x) { return String(x).trim(); }) : [];
+    const unicos = ids.filter(function (x, i) { return ids.indexOf(x) === i; });
+    if (ids.length !== actuales.length || unicos.length !== ids.length || !ids.every(function (x) { return actuales.indexOf(x) !== -1; })) {
+      throw new Error('El nuevo orden debe incluir todos los elementos del checklist, sin repetir.');
+    }
+    ids.forEach(function (id, i) {
+      const f = filas.find(function (x) { return String(x.ID_Item).trim() === id; });
+      tabla_(HOJAS.CHECKLIST).actualizar(f._fila, { 'Orden': (i + 1) * ORDEN_PASO });
+    });
+    return { success: true };
+  }, 10000);
+}

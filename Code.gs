@@ -662,7 +662,11 @@ function obtenerAccionesCliente_() {
       crearTareaEnColumna: crearTareaEnColumna_,
       actualizarAsignados: actualizarAsignados_,
       listarPersonasAsignables: listarPersonasAsignables_,
-      listarMisTareas: listarMisTareas_
+      listarMisTareas: listarMisTareas_,
+      agregarItemChecklist: agregarItemChecklist_,
+      marcarItemChecklist: marcarItemChecklist_,
+      eliminarItemChecklist: eliminarItemChecklist_,
+      reordenarChecklist: reordenarChecklist_
     };
   }
   return ACCIONES_CLIENTE_MAP;
@@ -1389,6 +1393,7 @@ function obtenerAcuerdo_(idAcuerdo) {
 
   return {
     acuerdo: presentarAcuerdo_(acuerdo),
+    checklist: checklistDe_(id),
     comentarios,
     notificaciones,
     transicionesPermitidas: transicionesPermitidas_(String(acuerdo.Estatus).trim(), sesion)
