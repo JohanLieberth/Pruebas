@@ -2932,6 +2932,7 @@ function obtenerKPIsDashboard_() {
   const acuerdos = listarAcuerdos_();
   const proyectos = listarProyectos_();
   const minutas = listarMinutas_();
+  const resumen = resumenPlanesKPIs_(sesion);
 
   const totalProyectos = proyectos.length;
   const totalMinutas = minutas.length;
@@ -3005,8 +3006,35 @@ function obtenerKPIsDashboard_() {
     porVencer,
     vencidos,
     porSubdireccion,
-    desglosePorSubdireccion
+    desglosePorSubdireccion,
+    planesActivos: resumen.planesActivos,
+    porPlan: resumen.porPlan
   };
+}
+
+/**
+ * Tareas visibles por plan activo (máximo 10, ordenado por abiertas) y número de
+ * planes activos que el usuario puede ver. Misma visibilidad que listarPlanes_.
+ */
+function resumenPlanesKPIs_(sesion) {
+  const grupos = tareasVisiblesPorPlan_(sesion);
+  const planes = tabla_(HOJAS.PLANES).filas()
+    .filter(function (p) { return String(p.Estatus).trim() !== 'Archivado'; })
+    .filter(function (p) { return puedeVerPlan_(p, sesion, grupos); });
+  const porPlan = planes.map(function (p) {
+    const tareas = grupos[p.ID_Plan] || [];
+    const abiertas = tareas.filter(function (a) { return ESTATUS_CERRADOS.indexOf(String(a.Estatus).trim()) === -1; });
+    return {
+      ID_Plan: p.ID_Plan, Nombre: String(p.Nombre), Color: p.Color,
+      abiertas: abiertas.length,
+      vencidas: abiertas.filter(function (a) { const d = diasHasta_(formatDateShort_(a.Fecha_Límite)); return d !== null && d < 0; }).length,
+      cumplidas: tareas.filter(function (a) { return String(a.Estatus).trim() === ESTATUS.CUMPLIDO; }).length
+    };
+  })
+    .filter(function (p) { return p.abiertas + p.vencidas + p.cumplidas > 0; })
+    .sort(function (a, b) { return (b.abiertas - a.abiertas) || String(a.Nombre).localeCompare(String(b.Nombre), 'es'); })
+    .slice(0, 10);
+  return { planesActivos: planes.length, porPlan: porPlan };
 }
 
 function obtenerKPIsAdminDashboard_() {

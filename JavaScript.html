@@ -585,17 +585,50 @@
   // ==========================================
   // DASHBOARD
   // ==========================================
+  /** Gráfica de barras apiladas "Tareas por plan" (tabla si Chart.js no está disponible). */
+  function renderizarGraficoPorPlan(porPlan) {
+    const cont = document.getElementById('contenedor-por-plan');
+    if (window.chartPorPlanInstance) { window.chartPorPlanInstance.destroy(); window.chartPorPlanInstance = null; }
+    if (!porPlan.length) {
+      cont.innerHTML = html`<div class="text-center text-muted py-4">No hay tareas en planes activos.</div>`;
+      return;
+    }
+    if (typeof Chart !== 'function') {
+      cont.innerHTML = html`<table class="table table-sm small mb-0"><thead><tr><th scope="col">Plan</th><th scope="col" class="text-end">Abiertas</th><th scope="col" class="text-end">Vencidas</th><th scope="col" class="text-end">Cumplidas</th></tr></thead>
+        <tbody>${porPlan.map(p => html`<tr><td class="text-break">${p.Nombre}</td><td class="text-end">${p.abiertas}</td><td class="text-end">${p.vencidas}</td><td class="text-end">${p.cumplidas}</td></tr>`)}</tbody></table>`;
+      return;
+    }
+    cont.style.height = Math.max(160, porPlan.length * 42 + 60) + 'px';
+    cont.innerHTML = html`<canvas id="chart-por-plan" role="img" aria-label="Tareas abiertas, vencidas y cumplidas por plan"></canvas>`;
+    window.chartPorPlanInstance = new Chart(document.getElementById('chart-por-plan'), {
+      type: 'bar',
+      data: {
+        labels: porPlan.map(p => p.Nombre),
+        datasets: [
+          { label: 'Abiertas a tiempo', data: porPlan.map(p => p.abiertas - p.vencidas), backgroundColor: '#0d6efd', borderRadius: 4 },
+          { label: 'Vencidas', data: porPlan.map(p => p.vencidas), backgroundColor: '#dc3545', borderRadius: 4 },
+          { label: 'Cumplidas', data: porPlan.map(p => p.cumplidas), backgroundColor: '#198754', borderRadius: 4 }
+        ]
+      },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } },
+        scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true } } }
+    });
+  }
+
   function cargarDashboard() {
     showSpinner('Cargando indicadores...');
     API
       .withSuccessHandler(function(kpis) {
         hideSpinner();
-        document.getElementById('kpi-proyectos').innerText = kpis.totalProyectos;
-        document.getElementById('kpi-minutas').innerText = kpis.totalMinutas;
-        document.getElementById('kpi-acuerdos').innerText = kpis.totalAcuerdos;
-        document.getElementById('kpi-pendientes').innerText = kpis.pendientes;
-        document.getElementById('kpi-por-vencer').innerText = kpis.porVencer;
-        document.getElementById('kpi-cumplidos').innerText = kpis.cumplidos;
+        document.getElementById('kpi-planes').textContent = kpis.planesActivos || 0;
+        document.getElementById('kpi-minutas').textContent = kpis.totalMinutas;
+        document.getElementById('kpi-acuerdos').textContent = kpis.totalAcuerdos;
+        document.getElementById('kpi-pendientes').textContent = kpis.pendientes;
+        document.getElementById('kpi-por-vencer').textContent = kpis.porVencer;
+        document.getElementById('kpi-cumplidos').textContent = kpis.cumplidos;
+        document.getElementById('kpi-vencidas').textContent = kpis.vencidos;
+
+        renderizarGraficoPorPlan(kpis.porPlan || []);
 
         renderizarGraficoSubdirecciones(kpis.desglosePorSubdireccion || {});
 

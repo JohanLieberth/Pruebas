@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { XSS, cargarApp, ADMIN, OPERADOR, sinInyeccion } = require('./app-dom');
+const { sistemaConUsuarios } = require('./ayudantes');
 
 const HOY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 function plan(extra) {
@@ -257,4 +258,62 @@ test('la vista Gráficos de un plan sin tareas muestra un mensaje', () => {
   const w = conPlan(OPERADOR, plan({ tareas: [] }));
   w.cambiarVistaPlan('graficos');
   assert.match(w.document.getElementById('plan-vista-graficos').textContent, /No hay tareas/);
+});
+
+// ---------------------------------------------------------------
+// Tarea 5: indicadores generales
+// ---------------------------------------------------------------
+function escenarioKPIs() {
+  const ctx = sistemaConUsuarios();
+  const { sim, tokens } = ctx;
+  const crear = (nombre, titulos, token) => {
+    const { idPlan } = sim.llamar('crearPlan', [{ nombre }], token);
+    const col = sim.llamar('obtenerPlan', [idPlan], token).columnas[0].ID_Columna;
+    const ids = titulos.map(t => sim.llamar('crearTareaEnColumna', [col, t], token).idAcuerdo);
+    return { idPlan, ids };
+  };
+  const rh = crear('RH', [{ titulo: 'Nómina' }, { titulo: 'Plazas' }, { titulo: 'Bajas' }], tokens.operadorA);
+  const si = crear('Servicios', [{ titulo: 'Limpieza' }], tokens.operadorB);
+  const viejo = crear('Viejo', [{ titulo: 'Archivo' }], tokens.operadorA);
+  sim.llamar('archivarPlan', [viejo.idPlan, true], tokens.operadorA);
+  return Object.assign(ctx, { rh, si, viejo });
+}
+
+test('obtenerKPIsDashboard agrega planesActivos y porPlan con tareas visibles, sin planes archivados', () => {
+  const { sim, tokens, rh, si, viejo } = escenarioKPIs();
+  const k = sim.llamar('obtenerKPIsDashboard', [], tokens.admin);
+  const porPlan = JSON.parse(JSON.stringify(k.porPlan));
+  const fila = id => porPlan.find(p => p.ID_Plan === id);
+  assert.equal(fila(rh.idPlan).abiertas, 3);
+  assert.equal(fila(rh.idPlan).Nombre, 'RH');
+  assert.equal(fila(si.idPlan).abiertas, 1);
+  assert.equal(fila(viejo.idPlan), undefined, 'el plan archivado no aparece');
+  assert.ok(porPlan.every(p => 'vencidas' in p && 'cumplidas' in p && 'Color' in p));
+  assert.equal(porPlan[0].ID_Plan, rh.idPlan, 'ordenado por abiertas');
+  assert.ok(k.planesActivos >= 2);
+  assert.ok('totalAcuerdos' in k && 'desglosePorSubdireccion' in k, 'se conservan los campos existentes');
+});
+
+test('un Operador solo cuenta sus tareas y planes visibles en los indicadores', () => {
+  const { sim, tokens, rh, si } = escenarioKPIs();
+  const k = sim.llamar('obtenerKPIsDashboard', [], tokens.operadorB);
+  const ids = Array.from(k.porPlan, p => p.ID_Plan);
+  assert.ok(ids.includes(si.idPlan));
+  assert.ok(!ids.includes(rh.idPlan), 'no ve el plan de RH');
+  const planes = sim.llamar('listarPlanes', [], tokens.operadorB);
+  assert.equal(k.planesActivos, planes.length);
+});
+
+test('el panel de Gráficos muestra Planes activos, Vencidas y la gráfica o tabla por plan, escapada', () => {
+  const kpis = { totalProyectos: 1, totalMinutas: 2, totalAcuerdos: 5, pendientes: 3, enProceso: 1, cumplidos: 1, cancelados: 0, porVencer: 1, vencidos: 4,
+    porSubdireccion: {}, desglosePorSubdireccion: {}, planesActivos: 7,
+    porPlan: [{ ID_Plan: 'P1', Nombre: XSS, Color: '#198754', abiertas: 2, vencidas: 1, cumplidas: 1 }] };
+  const w = cargarApp(ADMIN, { obtenerKPIsDashboard: kpis, obtenerKPIsAdminDashboard: { eficienciaGeneral: 0, totalCerradosGeneral: 0, totalAcuerdosGeneral: 0, porSubdireccion: [] }, listarAcuerdos: [] });
+  w.navegarA('dashboard');
+  const doc = w.document;
+  assert.equal(doc.getElementById('kpi-planes').textContent, '7');
+  assert.equal(doc.getElementById('kpi-vencidas').textContent, '4');
+  assert.ok(doc.querySelector('#contenedor-por-plan table'), 'tabla de respaldo sin Chart.js');
+  assert.match(doc.getElementById('contenedor-por-plan').textContent, /onerror/);
+  sinInyeccion(w);
 });

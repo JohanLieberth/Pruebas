@@ -12,19 +12,19 @@
 
   <!-- KPIs Numéricos -->
   <div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-primary">
         <div class="d-flex align-items-center justify-content-between">
           <div>
-            <div class="text-muted small fw-semibold text-uppercase">Proyectos</div>
-            <div class="fs-3 fw-bold text-dark" id="kpi-proyectos">0</div>
+            <div class="text-muted small fw-semibold text-uppercase">Planes activos</div>
+            <div class="fs-3 fw-bold text-dark" id="kpi-planes">0</div>
           </div>
-          <i class="bi bi-folder2-open kpi-icon text-primary"></i>
+          <i class="bi bi-kanban kpi-icon text-primary"></i>
         </div>
       </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-info">
         <div class="d-flex align-items-center justify-content-between">
           <div>
@@ -36,7 +36,7 @@
       </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-secondary">
         <div class="d-flex align-items-center justify-content-between">
           <div>
@@ -48,7 +48,7 @@
       </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-warning">
         <div class="d-flex align-items-center justify-content-between">
           <div>
@@ -60,7 +60,7 @@
       </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-danger">
         <div class="d-flex align-items-center justify-content-between">
           <div>
@@ -72,7 +72,19 @@
       </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
+      <div class="card card-kpi bg-white p-3 border-start border-4 border-danger">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <div class="text-muted small fw-semibold text-uppercase">Vencidas</div>
+            <div class="fs-3 fw-bold text-danger" id="kpi-vencidas">0</div>
+          </div>
+          <i class="bi bi-calendar-x kpi-icon text-danger"></i>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-md-4 col-xl">
       <div class="card card-kpi bg-white p-3 border-start border-4 border-success">
         <div class="d-flex align-items-center justify-content-between">
           <div>
@@ -114,6 +126,20 @@
           <div id="contenedor-alertas-vencimiento" class="list-group list-group-flush">
             <!-- Inyectado por JS -->
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tareas por plan -->
+  <div class="row g-4 mb-4">
+    <div class="col-12">
+      <div class="card shadow-sm border-0 rounded-3">
+        <div class="card-header bg-white fw-bold border-bottom">
+          <i class="bi bi-kanban me-2 text-primary"></i>Tareas por plan <span class="small text-muted fw-normal">(planes activos con más tareas abiertas)</span>
+        </div>
+        <div class="card-body">
+          <div id="contenedor-por-plan" style="position: relative; min-height: 120px;"></div>
         </div>
       </div>
     </div>
