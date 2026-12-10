@@ -2059,6 +2059,7 @@
 
         const a = res.acuerdo;
         ACUERDO_DETALLE_ACTUAL = a;
+        if (typeof renderizarPanelPlanner === 'function') renderizarPanelPlanner(res);
         document.getElementById('det-acuerdo-id-title').innerText = a.ID_Acuerdo;
         document.getElementById('det-acuerdo-descripcion').innerText = a.Descripción_Acuerdo;
         document.getElementById('det-acuerdo-proyecto').innerText = a.ID_Proyecto || 'Sin Proyecto';
@@ -2194,7 +2195,8 @@
     const ESTILOS_EVENTO = {
       'Evento_Estatus': { borde: 'border-warning', badge: 'bg-warning text-dark', icono: 'bi-arrow-repeat', titulo: 'Cambio de Estatus', autor: 'Modificado por' },
       'Evento_Recordatorio': { borde: 'border-info', badge: 'bg-info text-dark', icono: 'bi-bell-fill', titulo: 'Recordatorio Enviado', autor: 'Enviado por' },
-      'Evento_Prorroga': { borde: 'border-danger', badge: 'bg-danger', icono: 'bi-calendar-event', titulo: 'Cambio de Fecha Límite', autor: 'Modificado por' }
+      'Evento_Prorroga': { borde: 'border-danger', badge: 'bg-danger', icono: 'bi-calendar-event', titulo: 'Cambio de Fecha Límite', autor: 'Modificado por' },
+      'Evento_Asignacion': { borde: 'border-primary', badge: 'bg-primary', icono: 'bi-person-plus', titulo: 'Asignación', autor: 'Asignado por' }
     };
 
     // Renderizar orden cronológico inverso (los más recientes arriba)

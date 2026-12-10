@@ -179,7 +179,12 @@
           <div class="fw-semibold small text-break">${t.Título}</div>
           ${editable ? html`<button class="btn btn-link btn-sm p-0 text-secondary btn-asignar" title="Asignar personas" onclick="event.stopPropagation(); abrirModalAsignar(${js(t.ID_Acuerdo)});"><i class="bi bi-person-plus"></i></button>` : ''}
         </div>
+        ${(t.Etiquetas || []).length ? html`<div class="mt-1">${t.Etiquetas.map(chipEtiqueta)}</div>` : ''}
         <div class="my-2">${barraAvance(t.Avance, t.Estatus)}</div>
+        ${(t.ChecklistTotal || t.NumAdjuntos) ? html`<div class="small text-muted d-flex gap-3 mb-1">
+          ${t.ChecklistTotal ? html`<span title="Checklist"><i class="bi bi-check2-square me-1"></i>${t.ChecklistHechos}/${t.ChecklistTotal}</span>` : ''}
+          ${t.NumAdjuntos ? html`<span title="${t.NumAdjuntos} adjunto(s)"><i class="bi bi-paperclip"></i>${t.NumAdjuntos}</span>` : ''}
+        </div>` : ''}
         <div class="d-flex justify-content-between align-items-center">
           <span class="fecha-tarea small text-muted">${fecha ? html`<i class="bi bi-calendar-event me-1"></i>${fecha}` : ''}</span>
           <span class="d-flex align-items-center">
@@ -202,7 +207,8 @@
     const conArrastre = typeof window.Sortable === 'function';
 
     document.getElementById('tablero-acciones').innerHTML = administra
-      ? html`<button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="crearColumnaUI();"><i class="bi bi-plus-lg me-1"></i> Columna</button>`
+      ? html`<button class="btn btn-outline-secondary btn-sm rounded-pill px-3 btn-etiquetas-plan" onclick="abrirModalEtiquetas();"><i class="bi bi-tags me-1"></i> Etiquetas</button>
+             <button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="crearColumnaUI();"><i class="bi bi-plus-lg me-1"></i> Columna</button>`
       : '';
 
     const tareas = (datos.tareas || []).slice().sort((a, b) => (a.Orden_Columna || 0) - (b.Orden_Columna || 0));
@@ -340,8 +346,15 @@
       .listarPersonasAsignables();
   }
 
-  function abrirModalAsignar(idTarea) {
-    const tarea = (PLAN_ACTUAL.tareas || []).find(t => t.ID_Acuerdo === idTarea) || { Asignados: [] };
+  let ASIGNAR_AL_GUARDAR = null;
+
+  /** opciones (desde el panel): { asignados: [...], alGuardar: fn }. */
+  function abrirModalAsignar(idTarea, opciones) {
+    const op = opciones || {};
+    const tarea = op.asignados
+      ? { Asignados: op.asignados }
+      : (((PLAN_ACTUAL && PLAN_ACTUAL.tareas) || []).find(t => t.ID_Acuerdo === idTarea) || { Asignados: [] });
+    ASIGNAR_AL_GUARDAR = op.alGuardar || null;
     conPersonas(function(personas) {
       document.getElementById('asignar-id-tarea').value = idTarea;
       document.getElementById('asignar-filtro').value = '';
@@ -373,10 +386,278 @@
         const inst = bootstrap.Modal.getInstance(document.getElementById('modalAsignar'));
         if (inst) inst.hide();
         mostrarToast(r.message || 'Asignaciones actualizadas');
-        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+        if (ASIGNAR_AL_GUARDAR) ASIGNAR_AL_GUARDAR(); else cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
       })
       .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'No se pudo asignar', true); })
       .actualizarAsignados(idTarea, correos);
+  }
+
+  // ---------- ETIQUETAS ----------
+  const COLORES_CLAROS = ['#ffc107', '#20c997'];
+  function chipEtiqueta(e) {
+    const color = colorSeguro(e.Color);
+    return html`<span class="chip-etiqueta ${COLORES_CLAROS.includes(color) ? 'oscuro' : ''}" style="background: ${color};" title="${e.Nombre}">${e.Nombre}</span>`;
+  }
+
+  function opcionesColor(seleccionado) {
+    return PALETA_COLORES_UI.map(c => html`<option value="${c}" ${c === seleccionado ? crudo('selected') : ''} style="background:${c}">${c}</option>`);
+  }
+
+  function abrirModalEtiquetas() {
+    const etiquetas = (PLAN_ACTUAL && PLAN_ACTUAL.etiquetas) || [];
+    document.getElementById('lista-etiquetas-plan').innerHTML = etiquetas.length
+      ? html`${etiquetas.map(e => html`
+          <div class="d-flex gap-2 align-items-center mb-2 fila-etiqueta" data-id="${e.ID_Etiqueta}">
+            ${chipEtiqueta(e)}
+            <input type="text" class="form-control form-control-sm" maxlength="40" value="${e.Nombre}" aria-label="${'Nombre de la etiqueta ' + e.Nombre}">
+            <select class="form-select form-select-sm w-auto" aria-label="Color">${opcionesColor(colorSeguro(e.Color))}</select>
+            <button type="button" class="btn btn-outline-primary btn-sm" title="Guardar" onclick="guardarEtiquetaUI(${js(e.ID_Etiqueta)}, this)"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-outline-danger btn-sm" title="Eliminar" onclick="eliminarEtiquetaUI(${js(e.ID_Etiqueta)})"><i class="bi bi-trash"></i></button>
+          </div>`)}`
+      : '<p class="text-muted small mb-0">El plan aún no tiene etiquetas.</p>';
+    document.getElementById('etiqueta-nueva-nombre').value = '';
+    document.getElementById('etiqueta-nueva-color').innerHTML = html`${opcionesColor(PALETA_COLORES_UI[0])}`;
+    new bootstrap.Modal(document.getElementById('modalEtiquetas')).show();
+  }
+
+  function accionEtiqueta(accion, args) {
+    showSpinner('Guardando etiquetas...');
+    API
+      .withSuccessHandler(function() {
+        hideSpinner();
+        const inst = bootstrap.Modal.getInstance(document.getElementById('modalEtiquetas'));
+        if (inst) inst.hide();
+        mostrarToast('Etiquetas actualizadas');
+        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error con las etiquetas', true); })
+      [accion].apply(null, args);
+  }
+
+  function crearEtiquetaUI() {
+    const nombre = document.getElementById('etiqueta-nueva-nombre').value.trim();
+    if (!nombre) return;
+    accionEtiqueta('crearEtiqueta', [PLAN_ACTUAL.plan.ID_Plan, { nombre: nombre, color: document.getElementById('etiqueta-nueva-color').value }]);
+  }
+
+  function guardarEtiquetaUI(idEtiqueta, boton) {
+    const fila = boton.closest('.fila-etiqueta');
+    accionEtiqueta('actualizarEtiqueta', [idEtiqueta, { nombre: fila.querySelector('input').value.trim(), color: fila.querySelector('select').value }]);
+  }
+
+  function eliminarEtiquetaUI(idEtiqueta) {
+    if (confirm('¿Eliminar esta etiqueta? Se quitará de todas las tareas.')) accionEtiqueta('eliminarEtiqueta', [idEtiqueta]);
+  }
+
+  // ---------- PANEL DE TAREA (detalle enriquecido) ----------
+  const ADJUNTO_MAX_BYTES_UI = 10 * 1024 * 1024;
+  let PANEL_ACTUAL = null;
+
+  function recargarDetalle() {
+    cargarDetalleAcuerdo(ACUERDO_ACTUAL_DETALLE_ID);
+  }
+
+  function llamadaPanel(accion, args, mensaje) {
+    return new Promise(function(resolver) {
+      API
+        .withSuccessHandler(function(r) { resolver(r); })
+        .withFailureHandler(function(err) { mostrarToast(err.message || mensaje || 'Error', true); resolver(null); })
+        [accion].apply(null, args);
+    });
+  }
+
+  function formatearTamano(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function renderizarPanelPlanner(res) {
+    PANEL_ACTUAL = res;
+    const cont = document.getElementById('det-planner');
+    if (!cont) return;
+    if (!res || !res.permisos) { cont.classList.add('d-none'); return; }
+    const p = res.permisos;
+    const a = res.acuerdo;
+    const yo = String(CURRENT_USER.email || '').toLowerCase();
+    const enTarea = (res.etiquetas || []).map(e => e.ID_Etiqueta);
+    const checklist = res.checklist || [];
+    const hechos = checklist.filter(i => i.Completado).length;
+
+    cont.innerHTML = html`
+      <div class="card-header bg-white fw-bold py-3 border-bottom"><i class="bi bi-kanban me-2 text-primary"></i>Planner</div>
+      <div class="card-body">
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-sm-6">
+            <label class="text-muted small fw-semibold text-uppercase d-block mb-1">Plan</label>
+            ${res.plan ? html`<span class="d-flex align-items-center gap-2"><span class="punto-color" style="background:${colorSeguro(res.plan.Color)}"></span><a href="#" onclick="event.preventDefault(); navegarA('plan', ${js(res.plan.ID_Plan)});">${res.plan.Nombre}</a></span>` : crudo('<span class="text-muted">Sin plan</span>')}
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="text-muted small fw-semibold text-uppercase d-block mb-1" for="det-columna-select">Columna</label>
+            ${p.mover && (res.columnas || []).length ? html`
+              <select class="form-select form-select-sm" id="det-columna-select" onchange="moverDesdePanelUI(this.value)">
+                ${res.columnas.map(c => html`<option value="${c.ID_Columna}" ${c.ID_Columna === a.ID_Columna ? crudo('selected') : ''}>${c.Nombre}</option>`)}
+              </select>` : html`<span>${((res.columnas || []).find(c => c.ID_Columna === a.ID_Columna) || {}).Nombre || '-'}</span>`}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold text-uppercase">Asignados</span>
+            ${p.gestionar ? html`<button class="btn btn-outline-primary btn-sm rounded-pill px-2 btn-asignar-panel" onclick="abrirModalAsignar(${js(a.ID_Acuerdo)}, { asignados: PANEL_ACTUAL.asignados, alGuardar: recargarDetalle })"><i class="bi bi-person-plus me-1"></i>Asignar</button>` : ''}
+          </div>
+          ${(res.asignados || []).length
+            ? html`<div class="d-flex flex-wrap gap-2">${res.asignados.map(c => html`<span class="d-inline-flex align-items-center gap-1 small"><span class="iniciales">${iniciales(c)}</span>${c}</span>`)}</div>`
+            : crudo('<span class="text-muted small">Sin asignados</span>')}
+        </div>
+
+        <div class="mb-3">
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Etiquetas</span>
+          <div>${(res.etiquetas || []).length ? res.etiquetas.map(chipEtiqueta) : crudo('<span class="text-muted small">Sin etiquetas</span>')}</div>
+          ${p.gestionar && (res.etiquetasPlan || []).length ? html`
+            <div class="d-flex flex-wrap gap-3 mt-2">
+              ${res.etiquetasPlan.map(e => html`
+                <label class="form-check form-check-inline small m-0">
+                  <input type="checkbox" class="form-check-input casilla-etiqueta" value="${e.ID_Etiqueta}" ${enTarea.includes(e.ID_Etiqueta) ? crudo('checked') : ''} onchange="aplicarEtiquetasUI()">
+                  ${chipEtiqueta(e)}
+                </label>`)}
+            </div>` : ''}
+        </div>
+
+        <div class="mb-3">
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Checklist ${checklist.length ? html`(${hechos}/${checklist.length})` : ''}</span>
+          <ul class="list-unstyled mb-2">
+            ${checklist.map((i, idx) => html`
+              <li class="d-flex align-items-center gap-2 py-1 item-checklist ${i.Completado ? 'completado' : ''}">
+                <input type="checkbox" class="form-check-input m-0 casilla-checklist" data-id="${i.ID_Item}" aria-label="${'Completar: ' + i.Texto}"
+                       ${i.Completado ? crudo('checked') : ''} ${p.editar ? '' : crudo('disabled')} onchange="marcarItemChecklistUI(${js(i.ID_Item)}, this.checked)">
+                <span class="flex-grow-1 small texto-checklist text-break">${i.Texto}</span>
+                ${p.gestionar ? html`
+                  <button class="btn btn-link btn-sm p-0 text-secondary btn-checklist-subir" data-id="${i.ID_Item}" title="Subir" aria-label="Subir" ${idx === 0 ? crudo('disabled') : ''} onclick="moverItemChecklistUI(${js(i.ID_Item)}, -1)"><i class="bi bi-arrow-up"></i></button>
+                  <button class="btn btn-link btn-sm p-0 text-secondary btn-checklist-bajar" data-id="${i.ID_Item}" title="Bajar" aria-label="Bajar" ${idx === checklist.length - 1 ? crudo('disabled') : ''} onclick="moverItemChecklistUI(${js(i.ID_Item)}, 1)"><i class="bi bi-arrow-down"></i></button>
+                  <button class="btn btn-link btn-sm p-0 text-danger btn-checklist-eliminar" data-id="${i.ID_Item}" title="Eliminar" aria-label="Eliminar" onclick="eliminarItemChecklistUI(${js(i.ID_Item)})"><i class="bi bi-x-lg"></i></button>` : ''}
+              </li>`)}
+          </ul>
+          ${p.gestionar ? html`
+            <form class="d-flex gap-2" onsubmit="event.preventDefault(); agregarItemChecklistUI();">
+              <input type="text" class="form-control form-control-sm" id="det-checklist-nuevo" maxlength="500" placeholder="Agregar elemento" aria-label="Nuevo elemento del checklist">
+              <button type="submit" class="btn btn-outline-primary btn-sm">Agregar</button>
+            </form>` : ''}
+        </div>
+
+        <div>
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Adjuntos</span>
+          <ul class="list-unstyled mb-2">
+            ${(res.adjuntos || []).map(f => html`
+              <li class="d-flex align-items-center gap-2 py-1 small">
+                <i class="bi bi-paperclip"></i>
+                <span class="flex-grow-1 text-break">${f.Nombre} <span class="text-muted">· ${formatearTamano(f.Tamaño)} · ${f.Subido_Por}</span></span>
+                <button class="btn btn-link btn-sm p-0 btn-adjunto-descargar" title="Descargar" aria-label="${'Descargar ' + f.Nombre}" onclick="descargarAdjuntoUI(${js(f.ID_Adjunto)})"><i class="bi bi-download"></i></button>
+                ${(CURRENT_USER.rol === 'Administrador' || String(f.Subido_Por).toLowerCase() === yo) && p.editar ? html`
+                  <button class="btn btn-link btn-sm p-0 text-danger btn-adjunto-eliminar" title="Eliminar" aria-label="${'Eliminar ' + f.Nombre}" onclick="eliminarAdjuntoUI(${js(f.ID_Adjunto)})"><i class="bi bi-trash"></i></button>` : ''}
+              </li>`)}
+          </ul>
+          ${p.editar ? html`
+            <label class="btn btn-outline-secondary btn-sm mb-0" for="det-adjunto-input"><i class="bi bi-upload me-1"></i>Subir archivo (máx. 10 MB)</label>
+            <input type="file" id="det-adjunto-input" class="d-none" multiple onchange="subirArchivosPanel(this.files)">` : ''}
+        </div>
+      </div>`;
+    cont.classList.remove('d-none');
+  }
+
+  function marcarItemChecklistUI(idItem, completado) {
+    llamadaPanel('marcarItemChecklist', [idItem, completado], 'No se pudo actualizar el checklist').then(recargarDetalle);
+  }
+
+  function moverItemChecklistUI(idItem, delta) {
+    const ids = (PANEL_ACTUAL.checklist || []).map(i => i.ID_Item);
+    const i = ids.indexOf(idItem);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids[i] = ids[j];
+    ids[j] = idItem;
+    llamadaPanel('reordenarChecklist', [ACUERDO_ACTUAL_DETALLE_ID, ids], 'No se pudo reordenar').then(recargarDetalle);
+  }
+
+  function agregarItemChecklistUI() {
+    const input = document.getElementById('det-checklist-nuevo');
+    const texto = input ? input.value.trim() : '';
+    if (!texto) return;
+    llamadaPanel('agregarItemChecklist', [ACUERDO_ACTUAL_DETALLE_ID, texto], 'No se pudo agregar').then(recargarDetalle);
+  }
+
+  function eliminarItemChecklistUI(idItem) {
+    if (!confirm('¿Eliminar este elemento del checklist?')) return;
+    llamadaPanel('eliminarItemChecklist', [idItem], 'No se pudo eliminar').then(recargarDetalle);
+  }
+
+  function aplicarEtiquetasUI() {
+    const ids = Array.from(document.querySelectorAll('#det-planner .casilla-etiqueta:checked'), c => c.value);
+    llamadaPanel('asignarEtiquetas', [ACUERDO_ACTUAL_DETALLE_ID, ids], 'No se pudieron aplicar las etiquetas').then(recargarDetalle);
+  }
+
+  function moverDesdePanelUI(idColumna) {
+    llamadaPanel('moverTarea', [ACUERDO_ACTUAL_DETALLE_ID, { idColumna: idColumna, versionEsperada: PANEL_ACTUAL.acuerdo.Version || '' }], 'No se pudo mover la tarea')
+      .then(function(r) { if (r) mostrarToast('Tarea movida.'); recargarDetalle(); });
+  }
+
+  function leerArchivoComoBase64(file) {
+    return new Promise(function(resolver, rechazar) {
+      const lector = new FileReader();
+      lector.onload = function() { resolver(String(lector.result).split(',')[1] || ''); };
+      lector.onerror = function() { rechazar(lector.error); };
+      lector.readAsDataURL(file);
+    });
+  }
+
+  async function subirArchivosPanel(files) {
+    const lista = Array.from(files || []);
+    let subidos = 0;
+    for (const f of lista) {
+      if (f.size > ADJUNTO_MAX_BYTES_UI) { mostrarToast(`"${f.name}" excede el máximo de 10 MB.`, true); continue; }
+      if (!f.size) { mostrarToast(`"${f.name}" está vacío.`, true); continue; }
+      showSpinner(`Subiendo ${f.name}...`);
+      const base64 = await leerArchivoComoBase64(f);
+      const r = await llamadaPanel('subirAdjunto', [ACUERDO_ACTUAL_DETALLE_ID, { nombre: f.name, tipoMime: f.type || 'application/octet-stream', base64: base64 }], 'No se pudo subir el archivo');
+      hideSpinner();
+      if (r) subidos++;
+    }
+    if (subidos) { mostrarToast(subidos === 1 ? 'Archivo subido.' : `${subidos} archivos subidos.`); recargarDetalle(); }
+  }
+
+  /** Descarga contenido base64 como archivo; devuelve el enlace usado. */
+  function descargarBase64(nombre, tipoMime, base64) {
+    const enlace = document.createElement('a');
+    const tipo = tipoMime || 'application/octet-stream';
+    if (window.URL && typeof URL.createObjectURL === 'function') {
+      const binario = atob(base64);
+      const bytes = new Uint8Array(binario.length);
+      for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+      enlace.href = URL.createObjectURL(new Blob([bytes], { type: tipo }));
+      setTimeout(function() { URL.revokeObjectURL(enlace.href); }, 10000);
+    } else {
+      enlace.href = 'data:' + tipo + ';base64,' + base64;
+    }
+    enlace.setAttribute('download', nombre || 'archivo');
+    enlace.rel = 'noopener';
+    document.body.appendChild(enlace);
+    try { enlace.click(); } catch (e) { /* navegadores sin soporte de descarga */ }
+    enlace.remove();
+    return enlace;
+  }
+
+  function descargarAdjuntoUI(idAdjunto) {
+    showSpinner('Descargando...');
+    llamadaPanel('descargarAdjunto', [idAdjunto], 'No se pudo descargar').then(function(r) {
+      hideSpinner();
+      if (r) descargarBase64(r.nombre, r.tipoMime, r.base64);
+    });
+  }
+
+  function eliminarAdjuntoUI(idAdjunto) {
+    if (!confirm('¿Eliminar este archivo? Se enviará a la papelera de Drive.')) return;
+    llamadaPanel('eliminarAdjunto', [idAdjunto], 'No se pudo eliminar').then(recargarDetalle);
   }
 
   // ---------- MIS TAREAS ----------

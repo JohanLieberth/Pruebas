@@ -356,3 +356,138 @@ test('las tarjetas se abren con el teclado y el buscador tiene etiqueta', () => 
   assert.deepEqual(destino, ['detalle-acuerdo', 'T2']);
   assert.ok(w.document.getElementById('asignar-filtro').getAttribute('aria-label'));
 });
+
+// ---------------------------------------------------------------
+// Fase 3: panel de tarea
+// ---------------------------------------------------------------
+function respuestaDetalle(permisos, extra) {
+  return Object.assign({
+    acuerdo: { ID_Acuerdo: 'T1', Título: 'Tarea', Descripción_Acuerdo: 'Desc', Estatus: 'Pendiente', Prioridad: 'Media', Avance: 0, Fecha_Límite: '2099-01-01', Version: 'v1', ID_Plan: 'PLN-1', ID_Columna: 'COL-A', Subdirección_Asignada: 'RH', Responsables: 'op.a@ejemplo.com', Origen: 'Individual', Creado_Por: 'admin@ejemplo.com', Tipo: 'Acuerdo' },
+    comentarios: [], notificaciones: [], transicionesPermitidas: ['En Proceso'],
+    checklist: [
+      { ID_Item: 'C1', Texto: XSS, Completado: false, Orden: 1000 },
+      { ID_Item: 'C2', Texto: 'Segundo', Completado: true, Orden: 2000, Completado_Por: 'jef@ejemplo.com' }
+    ],
+    etiquetas: [{ ID_Etiqueta: 'E1', Nombre: XSS, Color: '#d63384' }],
+    etiquetasPlan: [{ ID_Etiqueta: 'E1', Nombre: XSS, Color: '#d63384' }, { ID_Etiqueta: 'E2', Nombre: 'Legal', Color: '#0d6efd' }],
+    adjuntos: [{ ID_Adjunto: 'A1', Nombre: XSS + '.pdf', Tamaño: 2048, Subido_Por: 'op.a@ejemplo.com', Fecha: '2026-12-10 10:00:00' }],
+    asignados: ['op.a@ejemplo.com'],
+    plan: { ID_Plan: 'PLN-1', Nombre: XSS, Color: '#198754' },
+    columnas: [{ ID_Columna: 'COL-A', Nombre: 'Por hacer' }, { ID_Columna: 'COL-B', Nombre: 'Hecho' }],
+    permisos: permisos
+  }, extra || {});
+}
+const TODO = { editar: true, gestionar: true, mover: true, adminPlan: true };
+const SOLO_EDITAR = { editar: true, gestionar: false, mover: false, adminPlan: false };
+const LECTURA = { editar: false, gestionar: false, mover: false, adminPlan: false };
+
+test('el panel escapa todo y muestra controles según permisos', () => {
+  const w = cargarApp(OPERADOR, {});
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  sinInyeccion(w);
+  const p = w.document.getElementById('det-planner');
+  assert.ok(p.textContent.includes(XSS));
+  assert.ok(p.querySelector('#det-columna-select'));
+  assert.equal(p.querySelectorAll('.btn-checklist-eliminar').length, 2);
+  assert.ok(p.querySelector('#det-checklist-nuevo'));
+  assert.ok(p.querySelector('.btn-asignar-panel'));
+  assert.equal(p.querySelectorAll('.casilla-etiqueta').length, 2);
+  assert.ok(p.querySelector('#det-adjunto-input'));
+  assert.ok(p.querySelector('.btn-adjunto-eliminar'), 'el autor puede borrar su adjunto');
+
+  const wj = cargarApp(JEFATURA, {});
+  wj.renderizarPanelPlanner(respuestaDetalle(SOLO_EDITAR));
+  const pj = wj.document.getElementById('det-planner');
+  assert.equal(pj.querySelector('#det-columna-select'), null);
+  assert.equal(pj.querySelectorAll('.btn-checklist-eliminar, .btn-checklist-subir, .casilla-etiqueta, .btn-asignar-panel').length, 0);
+  assert.equal(pj.querySelector('#det-checklist-nuevo'), null);
+  assert.ok(!pj.querySelector('.casilla-checklist').disabled, 'la Jefatura sí marca');
+  assert.ok(pj.querySelector('#det-adjunto-input'), 'la Jefatura sí sube');
+  assert.equal(pj.querySelector('.btn-adjunto-eliminar'), null, 'no es autora ni Administradora');
+
+  const wl = cargarApp(LECTOR, {});
+  wl.renderizarPanelPlanner(respuestaDetalle(LECTURA));
+  const pl = wl.document.getElementById('det-planner');
+  assert.ok(pl.querySelector('.casilla-checklist').disabled);
+  assert.equal(pl.querySelector('#det-adjunto-input'), null);
+  assert.ok(pl.querySelector('.btn-adjunto-descargar'), 'el Lector sí descarga');
+});
+
+test('marcar, reordenar, agregar y mover desde el panel llaman al servidor', () => {
+  const w = cargarApp(OPERADOR, { obtenerAcuerdo: respuestaDetalle(TODO) });
+  w.eval('ACUERDO_ACTUAL_DETALLE_ID = "T1";');
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  const doc = w.document;
+  const casilla = doc.querySelector('.casilla-checklist[data-id="C1"]');
+  casilla.checked = true;
+  casilla.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'marcarItemChecklist').args), ['C1', true]);
+
+  doc.querySelector('.btn-checklist-subir[data-id="C2"]').click();
+  assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'reordenarChecklist').args[1]), ['C2', 'C1']);
+
+  doc.getElementById('det-checklist-nuevo').value = 'Nuevo paso';
+  w.agregarItemChecklistUI();
+  assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'agregarItemChecklist').args), ['T1', 'Nuevo paso']);
+
+  const sel = doc.getElementById('det-columna-select');
+  sel.value = 'COL-B';
+  sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const mv = w.__llamadas.find(l => l.accion === 'moverTarea');
+  assert.equal(mv.args[0], 'T1');
+  assert.deepEqual(JSON.parse(JSON.stringify(mv.args[1])), { idColumna: 'COL-B', versionEsperada: 'v1' });
+
+  const e2 = doc.querySelector('.casilla-etiqueta[value="E2"]');
+  e2.checked = true;
+  e2.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.deepEqual(Array.from(w.__llamadas.find(l => l.accion === 'asignarEtiquetas').args[1]).sort(), ['E1', 'E2']);
+});
+
+test('subir y descargar adjuntos desde el panel', async () => {
+  const w = cargarApp(OPERADOR, { obtenerAcuerdo: respuestaDetalle(TODO), descargarAdjunto: { nombre: 'a.txt', tipoMime: 'text/plain', base64: 'aG9sYQ==' } });
+  w.eval('ACUERDO_ACTUAL_DETALLE_ID = "T1";');
+  w.renderizarPanelPlanner(respuestaDetalle(TODO));
+  await w.subirArchivosPanel([new w.File(['hola'], 'a.txt', { type: 'text/plain' })]);
+  const sub = w.__llamadas.find(l => l.accion === 'subirAdjunto');
+  assert.equal(sub.args[0], 'T1');
+  assert.deepEqual(JSON.parse(JSON.stringify(sub.args[1])), { nombre: 'a.txt', tipoMime: 'text/plain', base64: 'aG9sYQ==' });
+  const grande = new w.File([new Uint8Array(10 * 1024 * 1024 + 1)], 'g.bin');
+  await w.subirArchivosPanel([grande]);
+  assert.equal(w.__llamadas.filter(l => l.accion === 'subirAdjunto').length, 1, 'el archivo de más de 10 MB no se envía');
+  const enlace = w.descargarBase64('a.txt', 'text/plain', 'aG9sYQ==');
+  assert.equal(enlace.getAttribute('download'), 'a.txt');
+  assert.ok(enlace.href.startsWith('data:text/plain;base64,') || enlace.href.startsWith('blob:'));
+});
+
+test('tarjeta del tablero muestra etiquetas, checklist y clip; evento de asignación con estilo', () => {
+  const w = cargarApp(OPERADOR, {});
+  const d = datosPlan();
+  Object.assign(d.tareas[0], { Etiquetas: [{ Nombre: XSS, Color: '#d63384' }], ChecklistHechos: 1, ChecklistTotal: 3, NumAdjuntos: 2 });
+  w.renderizarTablero(d);
+  sinInyeccion(w);
+  const t = w.document.querySelector('.tarjeta-tarea[data-id="T2"]');
+  assert.ok(t.querySelector('.chip-etiqueta').textContent.includes(XSS));
+  assert.match(t.textContent, /1\/3/);
+  assert.ok(t.querySelector('.bi-paperclip'));
+  const t1 = w.document.querySelector('.tarjeta-tarea[data-id="T1"]');
+  assert.equal(t1.querySelector('.bi-paperclip'), null);
+  w.renderizarTimelineComentarios([{ Usuario: 'a@x.com', Fecha_Hora: '', Comentario: 'Asignados: a@x.com', Tipo: 'Evento_Asignacion' }]);
+  assert.match(w.document.getElementById('contenedor-timeline-comentarios').textContent, /Asignación/);
+});
+
+test('quien administra el plan gestiona etiquetas desde el tablero', () => {
+  const w = cargarApp(OPERADOR, { crearEtiqueta: { success: true, idEtiqueta: 'E9' }, obtenerPlan: datosPlan() });
+  w.PLAN_ACTUAL_TEST = datosPlan({ etiquetas: [{ ID_Etiqueta: 'E1', Nombre: XSS, Color: '#d63384' }] });
+  w.eval('renderizarTablero(window.PLAN_ACTUAL_TEST);');
+  assert.ok(w.document.querySelector('.btn-etiquetas-plan'));
+  w.abrirModalEtiquetas();
+  sinInyeccion(w);
+  w.document.getElementById('etiqueta-nueva-nombre').value = 'Legal';
+  w.crearEtiquetaUI();
+  const ll = w.__llamadas.find(l => l.accion === 'crearEtiqueta');
+  assert.equal(ll.args[0], 'PLN-1');
+  assert.equal(ll.args[1].nombre, 'Legal');
+  const wm = cargarApp(OPERADOR, {});
+  wm.renderizarTablero(datosPlan({ puedeAdministrar: false }));
+  assert.equal(wm.document.querySelector('.btn-etiquetas-plan'), null);
+});

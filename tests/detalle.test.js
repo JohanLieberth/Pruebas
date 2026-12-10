@@ -166,3 +166,9 @@ test('las tarjetas traen etiquetas, avance del checklist y número de adjuntos',
   assert.equal(m.ChecklistTotal, 2);
   assert.equal(m.Etiquetas.length, 1);
 });
+
+test('obtenerPlan incluye las etiquetas del plan', () => {
+  const { sim, tokens, idPlan } = planConTarea();
+  sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA);
+  assert.deepEqual(Array.from(sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).etiquetas, e => e.Nombre), ['Urgente']);
+});

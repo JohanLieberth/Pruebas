@@ -424,7 +424,8 @@ function obtenerPlan_(idPlan) {
     rol: rolEnPlan_(plan, sesion),
     puedeAdministrar: administra,
     columnas: columnasDelPlan_(plan.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: c.Nombre, Orden: Number(c.Orden) || 0 }; }),
-    tareas: tareasVisiblesDelPlan_(plan.ID_Plan, sesion, grupos)
+    tareas: tareasVisiblesDelPlan_(plan.ID_Plan, sesion, grupos),
+    etiquetas: etiquetasDePlan_(plan.ID_Plan)
   };
   if (administra) {
     resultado.miembros = tabla_(HOJAS.MIEMBROS_PLAN).filtrarPor('ID_Plan', plan.ID_Plan).map(limpiarFila_);
