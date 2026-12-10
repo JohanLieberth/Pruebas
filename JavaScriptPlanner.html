@@ -660,6 +660,35 @@
     llamadaPanel('eliminarAdjunto', [idAdjunto], 'No se pudo eliminar').then(recargarDetalle);
   }
 
+  // ---------- MINUTAS: PLAN Y COLUMNA DESTINO ----------
+  function cargarDestinosMinuta() {
+    const selPlan = document.getElementById('minuta-plan-destino');
+    const selCol = document.getElementById('minuta-columna-destino');
+    if (!selPlan || !selCol) return;
+    selPlan.innerHTML = '<option value="">Automático (plan del proyecto)</option>';
+    selCol.innerHTML = '<option value="">Por defecto ("Acuerdos de minuta")</option>';
+    API
+      .withSuccessHandler(function(planes) {
+        const activos = (planes || []).filter(p => p.Estatus !== 'Archivado');
+        selPlan.innerHTML = html`<option value="">Automático (plan del proyecto)</option>${activos.map(p => html`<option value="${p.ID_Plan}">${p.Nombre}</option>`)}`;
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar los planes', true); })
+      .listarPlanes({});
+  }
+
+  function alCambiarPlanDestinoMinuta(idPlan) {
+    const selCol = document.getElementById('minuta-columna-destino');
+    selCol.innerHTML = '<option value="">Por defecto ("Acuerdos de minuta")</option>';
+    if (!idPlan) return;
+    API
+      .withSuccessHandler(function(datos) {
+        const cols = (datos.columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0));
+        selCol.innerHTML = html`<option value="">Por defecto ("Acuerdos de minuta")</option>${cols.map(c => html`<option value="${c.ID_Columna}">${c.Nombre}</option>`)}`;
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar las columnas', true); })
+      .obtenerPlan(idPlan);
+  }
+
   // ---------- MIS TAREAS ----------
   function cargarMisTareas() {
     showSpinner('Cargando mis tareas...');

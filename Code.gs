@@ -1533,6 +1533,8 @@ function crearMinuta_(data) {
   }
 
   return conBloqueo_(function () {
+    // El destino se valida antes de escribir nada.
+    const destino = ubicacionDestinoMinuta_(data.idPlanDestino, data.idColumnaDestino);
     const ss = getSpreadsheet_();
     const minSheet = ss.getSheetByName(HOJAS.MINUTAS);
     const folio = generarFolioMinutaAnual_();
@@ -1567,7 +1569,7 @@ function crearMinuta_(data) {
         acu.folioMinuta = folio;
         acu.origen = 'Minuta';
         if (!acu.idProyecto) acu.idProyecto = data.idProyecto || '';
-        crearAcuerdoInterno_(acu, sesion, ss);
+        crearAcuerdoInterno_(acu, sesion, ss, ubicacionParaAcuerdoDeMinuta_(destino));
       });
     }
 
@@ -1582,6 +1584,7 @@ function actualizarMinuta_(folio, data) {
   }
 
   return conBloqueo_(function () {
+    const destino = ubicacionDestinoMinuta_(data.idPlanDestino, data.idColumnaDestino);
     const ss = getSpreadsheet_();
     const minSheet = ss.getSheetByName(HOJAS.MINUTAS);
     const rows = minSheet.getDataRange().getValues();
@@ -1636,7 +1639,7 @@ function actualizarMinuta_(folio, data) {
           acu.folioMinuta = folio;
           acu.origen = 'Minuta';
           if (!acu.idProyecto) acu.idProyecto = data.idProyecto || '';
-          crearAcuerdoInterno_(acu, sesion, ss);
+          crearAcuerdoInterno_(acu, sesion, ss, ubicacionParaAcuerdoDeMinuta_(destino));
         }
       });
     }

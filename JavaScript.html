@@ -1158,6 +1158,7 @@
   }
 
   function abrirModalNuevaMinuta() {
+    if (typeof cargarDestinosMinuta === 'function') cargarDestinosMinuta();
     document.getElementById('form-minuta').reset();
     document.getElementById('minuta-folio').value = '';
     document.getElementById('minuta-fecha').value = hoyLocalISO();
@@ -1450,6 +1451,8 @@
 
     const data = {
       idProyecto: document.getElementById('minuta-proyecto').value,
+      idPlanDestino: (document.getElementById('minuta-plan-destino') || {}).value || '',
+      idColumnaDestino: (document.getElementById('minuta-columna-destino') || {}).value || '',
       nombreReunion: document.getElementById('minuta-nombre').value,
       fecha: document.getElementById('minuta-fecha').value,
       lugar: document.getElementById('minuta-lugar').value,
@@ -1493,6 +1496,7 @@
   }
 
   function abrirModalEditarMinuta(folio) {
+    if (typeof cargarDestinosMinuta === 'function') cargarDestinosMinuta();
     showSpinner('Cargando minuta para edición...');
     API
       .withSuccessHandler(function(det) {

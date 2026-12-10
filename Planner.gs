@@ -1081,3 +1081,36 @@ function datosPlannerDeTarea_(acuerdo, sesion) {
     }
   };
 }
+
+// ==========================================
+// MINUTAS: PLAN Y COLUMNA DESTINO
+// ==========================================
+
+/**
+ * Valida el destino elegido para los acuerdos NUEVOS de una minuta.
+ * Devuelve null si no se eligió destino (se usa el plan del proyecto).
+ * Lanza error antes de cualquier escritura si el destino no es válido.
+ */
+function ubicacionDestinoMinuta_(idPlan, idColumna) {
+  const p = String(idPlan || '').trim();
+  const c = String(idColumna || '').trim();
+  if (!p && !c) return null;
+  let col = null;
+  if (c) {
+    col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', c);
+    if (!col) throw new Error('Columna destino no encontrada.');
+    if (p && String(col.ID_Plan).trim() !== p) throw new Error('La columna destino no pertenece al plan elegido.');
+  }
+  const plan = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', p || col.ID_Plan);
+  if (!plan) throw new Error('Plan destino no encontrado.');
+  exigirPlanActivo_(plan);
+  if (!col) col = columnaPorDefecto_(plan.ID_Plan, 'Minuta');
+  if (!col) throw new Error('El plan destino no tiene columnas.');
+  return { idPlan: plan.ID_Plan, idColumna: col.ID_Columna };
+}
+
+/** Ubicación concreta (con orden al final) para un acuerdo nuevo de minuta. */
+function ubicacionParaAcuerdoDeMinuta_(destino) {
+  if (!destino) return undefined;
+  return { idPlan: destino.idPlan, idColumna: destino.idColumna, orden: siguienteOrdenEnColumna_(destino.idColumna) };
+}

@@ -172,3 +172,52 @@ test('obtenerPlan incluye las etiquetas del plan', () => {
   sim.llamar('crearEtiqueta', [idPlan, { nombre: 'Urgente', color: '#d63384' }], tokens.operadorA);
   assert.deepEqual(Array.from(sim.llamar('obtenerPlan', [idPlan], tokens.operadorA).etiquetas, e => e.Nombre), ['Urgente']);
 });
+
+// ---------------------------------------------------------------
+// Tarea 6: minutas con plan y columna destino
+// ---------------------------------------------------------------
+function minuta(extra) {
+  return Object.assign({ nombreReunion: 'Comité', asistencia: [], ordenDelDia: [],
+    acuerdos: [{ descripcionAcuerdo: 'A1', prioridad: 'Media' }, { descripcionAcuerdo: 'A2', prioridad: 'Media' }] }, extra || {});
+}
+
+test('los acuerdos nuevos de la minuta caen en el plan y columna elegidos', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'Seguimiento Dirección' }], tokens.admin);
+  const col = sim.llamar('crearColumna', [idPlan, 'Por revisar'], tokens.admin).idColumna;
+  const m = sim.llamar('crearMinuta', [minuta({ idPlanDestino: idPlan, idColumnaDestino: col })], tokens.admin);
+  const acus = sim.llamar('listarAcuerdos', [{ folioMinuta: m.folio }], tokens.admin);
+  assert.equal(acus.length, 2);
+  assert.ok(acus.every(a => a.ID_Plan === idPlan && a.ID_Columna === col));
+  assert.deepEqual(acus.map(a => a.Orden_Columna).sort(), [1000, 2000]);
+  // Sólo plan: va a la columna por defecto de ese plan.
+  const m2 = sim.llamar('crearMinuta', [minuta({ idPlanDestino: idPlan })], tokens.admin);
+  const a2 = sim.llamar('listarAcuerdos', [{ folioMinuta: m2.folio }], tokens.admin);
+  assert.ok(a2.every(a => a.ID_Plan === idPlan));
+});
+
+test('columna de otro plan o plan archivado se rechaza antes de crear la minuta', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const p1 = sim.llamar('crearPlan', [{ nombre: 'P1' }], tokens.admin).idPlan;
+  const p2 = sim.llamar('crearPlan', [{ nombre: 'P2' }], tokens.admin).idPlan;
+  const colP2 = sim.llamar('obtenerPlan', [p2], tokens.admin).columnas[0].ID_Columna;
+  const minutasAntes = sim.hoja('Minutas').datos.length;
+  assert.throws(() => sim.llamar('crearMinuta', [minuta({ idPlanDestino: p1, idColumnaDestino: colP2 })], tokens.admin), /no pertenece/);
+  assert.throws(() => sim.llamar('crearMinuta', [minuta({ idColumnaDestino: 'COL-NO-EXISTE' })], tokens.admin), /Columna destino no encontrada/);
+  sim.llamar('archivarPlan', [p1, true], tokens.admin);
+  assert.throws(() => sim.llamar('crearMinuta', [minuta({ idPlanDestino: p1 })], tokens.admin), /archivado/);
+  assert.equal(sim.hoja('Minutas').datos.length, minutasAntes, 'no se creó ninguna minuta');
+});
+
+test('editar la minuta no mueve los acuerdos existentes; los nuevos van al destino', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const m = sim.llamar('crearMinuta', [minuta()], tokens.admin);
+  const [a1] = sim.llamar('listarAcuerdos', [{ folioMinuta: m.folio }], tokens.admin);
+  const { idPlan } = sim.llamar('crearPlan', [{ nombre: 'Nuevo destino' }], tokens.admin);
+  sim.llamar('actualizarMinuta', [m.folio, { idPlanDestino: idPlan, acuerdos: [
+    { idAcuerdo: a1.ID_Acuerdo, descripcionAcuerdo: 'A1', prioridad: 'Media' },
+    { descripcionAcuerdo: 'A3 nuevo', prioridad: 'Media' }] }], tokens.admin);
+  const despues = sim.llamar('listarAcuerdos', [{ folioMinuta: m.folio }], tokens.admin);
+  assert.equal(despues.find(a => a.ID_Acuerdo === a1.ID_Acuerdo).ID_Plan, a1.ID_Plan);
+  assert.equal(despues.find(a => a.Descripción_Acuerdo === 'A3 nuevo').ID_Plan, idPlan);
+});

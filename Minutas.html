@@ -107,6 +107,18 @@
                   </select>
                 </div>
                 <div class="col-12 col-md-6">
+                  <label for="minuta-plan-destino" class="form-label fw-semibold">Plan destino de los acuerdos nuevos</label>
+                  <select class="form-select" id="minuta-plan-destino" onchange="alCambiarPlanDestinoMinuta(this.value);">
+                    <option value="">Automático (plan del proyecto)</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6">
+                  <label for="minuta-columna-destino" class="form-label fw-semibold">Columna destino</label>
+                  <select class="form-select" id="minuta-columna-destino">
+                    <option value="">Por defecto ("Acuerdos de minuta")</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6">
                   <label for="minuta-nombre" class="form-label fw-semibold">Nombre de la Reunión *</label>
                   <input type="text" class="form-control" id="minuta-nombre" required placeholder="Ej. Reunión de Seguimiento Q1">
                 </div>

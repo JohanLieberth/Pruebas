@@ -491,3 +491,25 @@ test('quien administra el plan gestiona etiquetas desde el tablero', () => {
   wm.renderizarTablero(datosPlan({ puedeAdministrar: false }));
   assert.equal(wm.document.querySelector('.btn-etiquetas-plan'), null);
 });
+
+test('el formulario de minuta ofrece plan y columna destino y los envía', () => {
+  const planes = [
+    { ID_Plan: 'PLN-1', Nombre: XSS, Estatus: 'Activo', Origen: 'Libre' },
+    { ID_Plan: 'PLN-2', Nombre: 'Archivado', Estatus: 'Archivado', Origen: 'Libre' }
+  ];
+  const w = cargarApp(ADMIN, { listarPlanes: planes, obtenerPlan: datosPlan(), crearMinuta: { success: true, folio: 'MIN-1', message: 'ok' }, listarMinutas: [] });
+  w.cargarDestinosMinuta();
+  sinInyeccion(w);
+  const selPlan = w.document.getElementById('minuta-plan-destino');
+  assert.deepEqual(Array.from(selPlan.options, o => o.value), ['', 'PLN-1']);
+  selPlan.value = 'PLN-1';
+  selPlan.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const selCol = w.document.getElementById('minuta-columna-destino');
+  assert.deepEqual(Array.from(selCol.options, o => o.value), ['', 'COL-A', 'COL-B']);
+  selCol.value = 'COL-B';
+  w.document.getElementById('minuta-folio').value = '';
+  w.guardarMinuta();
+  const ll = w.__llamadas.find(l => l.accion === 'crearMinuta');
+  assert.equal(ll.args[0].idPlanDestino, 'PLN-1');
+  assert.equal(ll.args[0].idColumnaDestino, 'COL-B');
+});
