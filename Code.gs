@@ -98,6 +98,67 @@ function inicializarBaseDatos() {
     ]);
     sheetPart.getRange(1, 1, 1, 15).setFontWeight("bold").setBackground("#E8F5E9");
   }
+
+  // 3. Hoja Mediciones (antes no se creaba y el check-in fallaba en una hoja nueva)
+  var sheetMed = ss.getSheetByName(SHEET_MEDICIONES);
+  if (!sheetMed) {
+    sheetMed = ss.insertSheet(SHEET_MEDICIONES);
+    sheetMed.appendRow([
+      "ID Medición",
+      "ID Participante",
+      "Nombre Participante",
+      "Fecha Medición",
+      "Peso (kg)",
+      "Cintura (cm)",
+      "Fecha Registro"
+    ]);
+    sheetMed.getRange(1, 1, 1, 7).setFontWeight("bold").setBackground("#E8F5E9");
+  }
+}
+
+/**
+ * Convierte un valor numérico de celda a número positivo, o null si está vacío/no es válido.
+ * Evita que una celda vacía (Number("") === 0) cuente como un peso de 0 kg.
+ */
+function numeroPositivoONull(valor) {
+  if (valor === "" || valor === null || valor === undefined) return null;
+  var n = Number(valor);
+  return (isNaN(n) || n <= 0) ? null : n;
+}
+
+/**
+ * Convierte la fecha de medición (Date de Sheets o texto yyyy-MM-dd) a milisegundos para ordenar.
+ */
+function fechaAMillis(valor) {
+  if (valor instanceof Date) return valor.getTime();
+  var t = new Date(String(valor)).getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+/**
+ * Agrupa las mediciones por participante, ordenadas por Fecha Medición
+ * (y por orden de captura si dos tienen la misma fecha).
+ * Devuelve { idParticipante: [{fecha, peso, cintura}] }
+ */
+function agruparMedicionesPorParticipante(dataMed) {
+  var grupos = {};
+  for (var m = 1; m < dataMed.length; m++) {
+    var idPart = String(dataMed[m][1] || "").trim();
+    if (!idPart) continue;
+    if (!grupos[idPart]) grupos[idPart] = [];
+    grupos[idPart].push({
+      orden: m,
+      fecha: fechaAMillis(dataMed[m][3]),
+      peso: numeroPositivoONull(dataMed[m][4]),
+      cintura: numeroPositivoONull(dataMed[m][5])
+    });
+  }
+  Object.keys(grupos).forEach(function(id) {
+    grupos[id].sort(function(a, b) {
+      return (a.fecha - b.fecha) || (a.orden - b.orden);
+    });
+  });
+  return grupos;
 }
 
 /**
@@ -464,20 +525,15 @@ function registrarMedicionSemanal(datos, password) {
   }
   var dataMed = sheetMed.getDataRange().getValues();
 
+  // Peso anterior = la medición válida más reciente con fecha <= a la que se registra
   var pesoAnterior = participanteEncontrado.pesoInicial;
-  var medicionesAnteriores = [];
+  var fechaNueva = fechaAMillis(datos.fechaMedicion);
+  var medicionesAnteriores = agruparMedicionesPorParticipante(dataMed)[String(datos.idParticipante).trim()] || [];
 
-  for (var j = 1; j < dataMed.length; j++) {
-    if (String(dataMed[j][1]).trim() === String(datos.idParticipante).trim()) {
-      medicionesAnteriores.push({
-        fecha: dataMed[j][3],
-        peso: Number(dataMed[j][4])
-      });
+  for (var j = 0; j < medicionesAnteriores.length; j++) {
+    if (medicionesAnteriores[j].fecha <= fechaNueva && medicionesAnteriores[j].peso !== null) {
+      pesoAnterior = medicionesAnteriores[j].peso;
     }
-  }
-
-  if (medicionesAnteriores.length > 0) {
-    pesoAnterior = medicionesAnteriores[medicionesAnteriores.length - 1].peso;
   }
 
   var advertenciaSaludable = false;
@@ -608,26 +664,19 @@ function calcularClasificacion() {
 
   var dataMed = sheetMed ? sheetMed.getDataRange().getValues() : [];
 
-  // Agrupar mediciones por participante
+  // Agrupar mediciones por participante, en orden cronológico por Fecha Medición
+  // (antes se usaba el orden de captura y una celda de peso vacía contaba como 0 kg)
+  var gruposMediciones = agruparMedicionesPorParticipante(dataMed);
   var medicionesPorParticipante = {};
   var cinturasPorParticipante = {};
-  for (var m = 1; m < dataMed.length; m++) {
-    var idPart = String(dataMed[m][1]).trim();
-    var pesoMed = Number(dataMed[m][4]);
-    var cinturaMed = Number(dataMed[m][5]);
-    if (!medicionesPorParticipante[idPart]) {
-      medicionesPorParticipante[idPart] = [];
-    }
-    if (!cinturasPorParticipante[idPart]) {
-      cinturasPorParticipante[idPart] = [];
-    }
-    if (!isNaN(pesoMed)) {
-      medicionesPorParticipante[idPart].push(pesoMed);
-    }
-    if (!isNaN(cinturaMed) && cinturaMed > 0) {
-      cinturasPorParticipante[idPart].push(cinturaMed);
-    }
-  }
+  Object.keys(gruposMediciones).forEach(function(idPart) {
+    medicionesPorParticipante[idPart] = [];
+    cinturasPorParticipante[idPart] = [];
+    gruposMediciones[idPart].forEach(function(med) {
+      if (med.peso !== null) medicionesPorParticipante[idPart].push(med.peso);
+      if (med.cintura !== null) cinturasPorParticipante[idPart].push(med.cintura);
+    });
+  });
 
   var participantesProcesados = [];
 
