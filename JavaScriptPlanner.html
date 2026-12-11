@@ -1181,4 +1181,125 @@
     migas.push({ texto: res.acuerdo.ID_Acuerdo });
     renderizarMigas('migas-detalle', migas);
   }
+
+  // ---------- BUSCADOR GENERAL ----------
+  let SEQ_BUSQUEDA = 0;
+  let TEMPORIZADOR_BUSQUEDA = null;
+  let OPCIONES_BUSQUEDA = [];
+  let INDICE_BUSQUEDA = -1;
+  let FILTRO_TEXTO_ACUERDOS = '';
+
+  // Delegación en document: funciona aunque el DOM aún esté cargando.
+  function iniciarBuscadorGlobal() {
+    if (window.__BUSCADOR_ENLAZADO) return;
+    window.__BUSCADOR_ENLAZADO = true;
+    document.addEventListener('input', ev => {
+      if (!ev.target || ev.target.id !== 'buscador-global') return;
+      clearTimeout(TEMPORIZADOR_BUSQUEDA);
+      TEMPORIZADOR_BUSQUEDA = setTimeout(() => buscarAhora(ev.target.value), 300);
+    }, true);
+    document.addEventListener('keydown', ev => {
+      if (!ev.target || ev.target.id !== 'buscador-global') return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        if (!OPCIONES_BUSQUEDA.length) return;
+        ev.preventDefault();
+        const n = OPCIONES_BUSQUEDA.length;
+        INDICE_BUSQUEDA = ev.key === 'ArrowDown' ? (INDICE_BUSQUEDA + 1) % n : (INDICE_BUSQUEDA - 1 + n) % n;
+        marcarOpcionBusqueda();
+      } else if (ev.key === 'Enter') {
+        if (INDICE_BUSQUEDA >= 0) { ev.preventDefault(); activarOpcionBusqueda(INDICE_BUSQUEDA); }
+      } else if (ev.key === 'Escape') {
+        cerrarBuscador();
+      }
+    }, true);
+    document.addEventListener('click', ev => {
+      if (!ev.target.closest || !ev.target.closest('.buscador-global')) cerrarBuscador();
+    });
+  }
+
+  function cerrarBuscador() {
+    const input = document.getElementById('buscador-global');
+    const lista = document.getElementById('buscador-resultados');
+    if (!input || !lista) return;
+    lista.classList.add('d-none');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    INDICE_BUSQUEDA = -1;
+  }
+
+  /** Busca de inmediato (sin esperar); descarta respuestas de búsquedas anteriores. */
+  function buscarAhora(texto) {
+    const q = String(texto || '').trim();
+    const seq = ++SEQ_BUSQUEDA;
+    if (q.length < 2) { OPCIONES_BUSQUEDA = []; cerrarBuscador(); return; }
+    API
+      .withSuccessHandler(function(r) { if (seq === SEQ_BUSQUEDA) renderizarResultadosBusqueda(r || {}, q); })
+      .withFailureHandler(function(err) { if (seq === SEQ_BUSQUEDA) mostrarToast(err.message || 'No se pudo buscar', true); })
+      .buscarGlobal(q);
+  }
+
+  function renderizarResultadosBusqueda(r, q) {
+    const input = document.getElementById('buscador-global');
+    const lista = document.getElementById('buscador-resultados');
+    OPCIONES_BUSQUEDA = [];
+    const opcion = (accion, contenido, extra) => {
+      const i = OPCIONES_BUSQUEDA.push(accion) - 1;
+      return html`<li role="option" id="buscador-op-${i}" data-indice="${i}" aria-selected="false" class="dropdown-item opcion-busqueda ${extra || ''}" ${accion.verTodos ? crudo('data-ver-todos="1"') : ''}>${contenido}</li>`;
+    };
+    const grupo = (titulo, items) => items.length ? html`<li role="presentation" class="dropdown-header">${titulo}</li>${items}` : '';
+    const planes = (r.planes || []).map(p => opcion({ vista: 'plan', parametro: p.ID_Plan },
+      html`<span class="punto-color me-2" style="background:${colorSeguro(p.Color)}"></span>${p.Nombre}${p.NombreProyecto ? html` <small class="text-muted">· ${p.NombreProyecto}</small>` : ''}`));
+    const proyectos = (r.proyectos || []).map(p => opcion(p.ID_Plan ? { vista: 'plan', parametro: p.ID_Plan } : { vista: 'proyectos' },
+      html`<i class="bi bi-folder2-open me-2"></i>${p.Nombre_Proyecto} <small class="text-muted">${p.ID_Proyecto}</small>`));
+    const acuerdos = (r.acuerdos || []).map(a => opcion({ vista: 'detalle-acuerdo', parametro: a.ID_Acuerdo },
+      html`<span class="fw-semibold me-1">${a.ID_Acuerdo}</span>${a.Título}<br><small class="text-muted">${a.Folio_Minuta ? a.Folio_Minuta + ' · ' : ''}${a.NombrePlan || 'Sin plan'} · ${a.Estatus}</small>`));
+    const total = planes.length + proyectos.length + acuerdos.length;
+    const verTodos = (r.acuerdos || []).length
+      ? opcion({ verTodos: true, texto: q }, html`<i class="bi bi-list-check me-2"></i>${r.hayMasAcuerdos ? 'Ver todos los acuerdos que coinciden…' : 'Ver estos acuerdos en la lista…'}`, 'ver-todos')
+      : '';
+    lista.innerHTML = total
+      ? html`${grupo('Planes', planes)}${grupo('Proyectos', proyectos)}${grupo('Acuerdos / tareas', acuerdos)}${verTodos}`
+      : html`<li role="presentation" class="dropdown-item-text text-muted small">Sin resultados para “${q}”.</li>`;
+    lista.querySelectorAll('[role="option"]').forEach(li => {
+      li.addEventListener('mousedown', ev => ev.preventDefault());
+      li.addEventListener('click', () => activarOpcionBusqueda(Number(li.dataset.indice)));
+    });
+    lista.classList.remove('d-none');
+    input.setAttribute('aria-expanded', 'true');
+    INDICE_BUSQUEDA = -1;
+    input.removeAttribute('aria-activedescendant');
+  }
+
+  function marcarOpcionBusqueda() {
+    const input = document.getElementById('buscador-global');
+    document.querySelectorAll('#buscador-resultados [role="option"]').forEach(li => {
+      const activa = Number(li.dataset.indice) === INDICE_BUSQUEDA;
+      li.setAttribute('aria-selected', activa ? 'true' : 'false');
+      li.classList.toggle('active', activa);
+      if (activa) { input.setAttribute('aria-activedescendant', li.id); if (li.scrollIntoView) li.scrollIntoView({ block: 'nearest' }); }
+    });
+  }
+
+  function activarOpcionBusqueda(i) {
+    const o = OPCIONES_BUSQUEDA[i];
+    if (!o) return;
+    cerrarBuscador();
+    if (o.verTodos) {
+      FILTRO_TEXTO_ACUERDOS = o.texto;
+      navegarA('acuerdos');
+      return;
+    }
+    navegarA(o.vista, o.parametro || null);
+  }
+
+  /** Aplica (una sola vez) el texto que llegó desde el buscador al filtro de Acuerdos. */
+  function aplicarFiltroTextoAcuerdos() {
+    if (!FILTRO_TEXTO_ACUERDOS) return false;
+    const campo = document.getElementById('filtro-acuerdo-busqueda');
+    if (campo) campo.value = FILTRO_TEXTO_ACUERDOS;
+    FILTRO_TEXTO_ACUERDOS = '';
+    return true;
+  }
+
+  iniciarBuscadorGlobal();
 </script>

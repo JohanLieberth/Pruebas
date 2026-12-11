@@ -663,6 +663,7 @@ function obtenerAccionesCliente_() {
       actualizarAsignados: actualizarAsignados_,
       listarPersonasAsignables: listarPersonasAsignables_,
       listarMisTareas: listarMisTareas_,
+      buscarGlobal: buscarGlobal_,
       agregarItemChecklist: agregarItemChecklist_,
       marcarItemChecklist: marcarItemChecklist_,
       eliminarItemChecklist: eliminarItemChecklist_,

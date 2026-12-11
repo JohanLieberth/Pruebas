@@ -23,11 +23,11 @@
   <div id="app-layout" class="d-none flex-grow-1 flex-column">
 
     <!-- Navbar Superior -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary-custom shadow-sm sticky-top">
+    <nav class="navbar navbar-expand-xl navbar-dark bg-primary-custom shadow-sm sticky-top">
       <div class="container-fluid px-3 px-lg-4">
-        <a class="navbar-brand d-flex align-items-center" href="#" onclick="navegarA('dashboard'); return false;">
+        <a class="navbar-brand d-flex align-items-center" href="#" onclick="navegarA('dashboard'); return false;" aria-label="Acuerdos de Dirección: ir a Gráficos" title="Acuerdos de Dirección">
           <i class="bi bi-file-earmark-check-fill me-2 fs-4"></i>
-          <span>Acuerdos de Dirección</span>
+          <span class="d-xl-none d-xxl-inline">Acuerdos de Dirección</span>
         </a>
 
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@
         </button>
 
         <div class="collapse navbar-collapse" id="navbarMain">
-          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+          <ul class="navbar-nav me-auto mb-2 mb-xl-0">
             <li class="nav-item" id="nav-item-mis-tareas">
               <a class="nav-link nav-btn" id="nav-mis-tareas" href="#" onclick="navegarA('mis-tareas'); return false;">
                 <i class="bi bi-person-check me-1"></i> Mis tareas
@@ -78,13 +78,22 @@
             </li>
           </ul>
 
+          <!-- Buscador general -->
+          <div class="buscador-global position-relative me-xl-3 my-2 my-xl-0" role="search">
+            <i class="bi bi-search buscador-icono" aria-hidden="true"></i>
+            <input type="search" id="buscador-global" class="form-control form-control-sm" placeholder="Buscar acuerdo, folio o plan..."
+                   autocomplete="off" role="combobox" aria-label="Buscar acuerdos, planes y proyectos" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="buscador-resultados" maxlength="100">
+            <ul id="buscador-resultados" class="dropdown-menu buscador-resultados d-none" role="listbox" aria-label="Resultados de la búsqueda"></ul>
+          </div>
+
           <!-- Perfil de Usuario -->
           <div class="d-flex align-items-center text-white">
-            <div class="me-3 text-end d-none d-sm-block fs-7">
+            <div class="me-3 text-end d-none d-xxl-block fs-7">
               <div class="fw-bold" id="user-display-name">Cargando...</div>
               <div class="text-white-50" id="user-display-role-sub">...</div>
             </div>
-            <button class="btn btn-outline-light btn-sm rounded-pill px-3" onclick="ejecutarLogout();">
+            <button class="btn btn-outline-light btn-sm rounded-pill px-3 text-nowrap" onclick="ejecutarLogout();">
               <i class="bi bi-box-arrow-right me-1"></i> Salir
             </button>
           </div>

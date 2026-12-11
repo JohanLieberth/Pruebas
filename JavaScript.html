@@ -1588,7 +1588,8 @@
       .withSuccessHandler(function(acuerdos) {
         hideSpinner();
         GLOBAL_ACUERDOS = acuerdos;
-        renderizarTablaAcuerdos(acuerdos);
+        if (typeof aplicarFiltroTextoAcuerdos === 'function' && aplicarFiltroTextoAcuerdos()) filtrarAcuerdos();
+        else renderizarTablaAcuerdos(acuerdos);
       })
       .withFailureHandler(function(err) {
         hideSpinner();
