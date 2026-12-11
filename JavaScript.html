@@ -303,6 +303,9 @@
       }
     });
 
+    const navProyectos = document.getElementById('nav-item-proyectos');
+    if (navProyectos) navProyectos.classList.toggle('d-none', rol === 'Operador');
+
     const navMinutas = document.getElementById('nav-item-minutas');
     if (navMinutas) navMinutas.classList.toggle('d-none', rol === 'Operador' || rol === 'Jefatura');
 
@@ -339,7 +342,8 @@
 
   function navegarA(vistaId, parametro = null) {
     if (CURRENT_USER && (CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura')) {
-      if (vistaId === 'proyectos' || vistaId === 'minutas' || vistaId === 'usuarios' || vistaId === 'catalogos') {
+      const bloqueadas = ['minutas', 'usuarios', 'catalogos'].concat(CURRENT_USER.rol === 'Operador' ? ['proyectos'] : []);
+      if (bloqueadas.includes(vistaId)) {
         mostrarToast('Su rol no tiene acceso a este módulo.', true);
         vistaId = 'acuerdos';
       }
@@ -907,6 +911,10 @@
         <td class="small">${p.Fecha_Creación}</td>
         <td class="small">${p.Creado_Por}</td>
         <td class="text-end">
+          ${p.ID_Plan ? html`
+            <button class="btn btn-primary-custom btn-sm rounded-pill px-3 me-1 btn-abrir-plan-proyecto" onclick="navegarA('plan', ${js(p.ID_Plan)})" title="Abrir el plan del proyecto">
+              <i class="bi bi-kanban me-1"></i>Abrir plan
+            </button>` : ''}
           ${CURRENT_USER.rol === 'Administrador' ? html`
             <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="abrirModalCambiarEtapaProyecto(${js(p.ID_Proyecto)}, ${js(etapaActual)})" title="Modificar Etapa">
               <i class="bi bi-diagram-2"></i>
@@ -914,7 +922,7 @@
             <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarProyecto(${js(p.ID_Proyecto)})" title="Editar">
               <i class="bi bi-pencil"></i>
             </button>
-          ` : '-'}
+          ` : ''}
         </td>
       `;
       tbody.appendChild(tr);

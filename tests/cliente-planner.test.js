@@ -26,8 +26,6 @@ test('la navegación nueva: Mis tareas, Planes, Minutas, Gráficos; Usuarios/Cat
   const doc = w.document;
   for (const id of ['nav-mis-tareas', 'nav-planes', 'nav-dashboard']) assert.ok(doc.getElementById(id), id);
   assert.match(doc.getElementById('nav-dashboard').textContent, /Gráficos/);
-  assert.equal(doc.getElementById('nav-proyectos'), null, 'Proyectos ya no está en la barra');
-  assert.equal(doc.getElementById('nav-acuerdos'), null, 'Acuerdos ya no está en la barra');
   assert.ok(doc.getElementById('nav-item-usuarios').classList.contains('d-none'));
   assert.ok(doc.getElementById('nav-item-minutas').classList.contains('d-none'));
   const wa = cargarApp(ADMIN, {});

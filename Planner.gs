@@ -390,6 +390,13 @@ function validarColor_(color) {
 // ACCIONES DE PLANES (invocadas vía ejecutarAccion)
 // ==========================================
 
+/** Nombre del proyecto de un plan de proyecto ('' en otros planes). */
+function nombreProyectoDePlan_(plan) {
+  if (String(plan.Origen).trim() !== 'Proyecto') return '';
+  const pr = tabla_(HOJAS.PROYECTOS).buscarPor('ID_Proyecto', String(plan.ID_Proyecto || '').trim());
+  return pr ? String(pr.Nombre_Proyecto || '') : '';
+}
+
 function listarPlanes_(filtros) {
   const sesion = validarSesion_();
   const incluirArchivados = !!(filtros && filtros.incluirArchivados);
@@ -404,6 +411,7 @@ function listarPlanes_(filtros) {
       return {
         ID_Plan: p.ID_Plan, Nombre: p.Nombre, Descripción: p.Descripción, Color: p.Color,
         Origen: p.Origen, ID_Proyecto: p.ID_Proyecto, Estatus: p.Estatus,
+        NombreProyecto: nombreProyectoDePlan_(p),
         rol: rolEnPlan_(p, sesion),
         totalTareas: tareas.length,
         cumplidas: tareas.filter(function (a) { return String(a.Estatus).trim() === ESTATUS.CUMPLIDO; }).length,

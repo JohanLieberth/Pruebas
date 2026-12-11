@@ -1100,7 +1100,7 @@ function listarProyectos_() {
 
   const proyectos = getSheetData_(HOJAS.PROYECTOS);
   if (sesion.rol === ROLES.ADMINISTRADOR) {
-    return proyectos;
+    return conPlanDeProyecto_(proyectos);
   }
 
   const minutas = getSheetData_(HOJAS.MINUTAS);
@@ -1137,11 +1137,20 @@ function listarProyectos_() {
     }
   });
 
-  return proyectos.filter(p => {
+  return conPlanDeProyecto_(proyectos.filter(p => {
     const idP = String(p.ID_Proyecto).trim();
     const esCreador = String(p.Creado_Por).trim().toLowerCase() === sesion.email.toLowerCase();
     return esCreador || idsProyectosConMinuta.has(idP) || idsProyectosConAcuerdo.has(idP);
+  }));
+}
+
+/** Agrega a cada proyecto el ID de su plan (para el botón "Abrir plan"). */
+function conPlanDeProyecto_(proyectos) {
+  const planes = {};
+  tabla_(HOJAS.PLANES).filas().forEach(function (p) {
+    if (String(p.Origen).trim() === 'Proyecto' && String(p.ID_Proyecto || '').trim()) planes[String(p.ID_Proyecto).trim()] = p.ID_Plan;
   });
+  return proyectos.map(function (p) { return Object.assign({}, p, { ID_Plan: planes[String(p.ID_Proyecto).trim()] || '' }); });
 }
 
 // B. MINUTAS

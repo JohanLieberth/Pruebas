@@ -30,16 +30,25 @@
     return CURRENT_USER.rol === 'Administrador' || (p.rol === 'Propietario' && CURRENT_USER.rol !== 'Lector');
   }
 
-  function renderizarPlanes(planes) {
-    const cont = document.getElementById('contenedor-planes');
-    if (!planes.length) {
-      cont.innerHTML = '<div class="col-12 text-center text-muted py-5">No hay planes para mostrar.</div>';
-      return;
-    }
-    cont.innerHTML = html`${planes.map(p => {
-      const pct = p.totalTareas ? Math.round((p.cumplidas * 100) / p.totalTareas) : 0;
-      const archivado = p.Estatus === 'Archivado';
-      return html`
+  /** Texto sin acentos y en minúsculas, para comparar búsquedas. */
+  function normalizarTexto(v) {
+    return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  /** Separa los planes en {deProyecto, otros} y filtra por nombre del plan o del proyecto. */
+  function agruparPlanes(planes, texto) {
+    const q = normalizarTexto(texto);
+    const visibles = (planes || []).filter(p => !q || normalizarTexto(p.Nombre).includes(q) || normalizarTexto(p.NombreProyecto).includes(q));
+    return {
+      deProyecto: visibles.filter(p => p.Origen === 'Proyecto'),
+      otros: visibles.filter(p => p.Origen !== 'Proyecto')
+    };
+  }
+
+  function htmlTarjetaPlan(p) {
+    const pct = p.totalTareas ? Math.round((p.cumplidas * 100) / p.totalTareas) : 0;
+    const archivado = p.Estatus === 'Archivado';
+    return html`
         <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
           <div class="card tarjeta-plan h-100 border-0 shadow-sm" style="border-left: 6px solid ${colorSeguro(p.Color)} !important;">
             <div class="card-body d-flex flex-column">
@@ -47,6 +56,7 @@
                 <h6 class="fw-bold mb-0 text-break">${p.Nombre}</h6>
                 ${archivado ? crudo('<span class="badge bg-secondary">Archivado</span>') : ''}
               </div>
+              ${p.Origen === 'Proyecto' ? html`<div class="small mb-1"><span class="badge insignia-proyecto"><i class="bi bi-folder2-open me-1"></i>Proyecto</span> <span class="text-muted text-break">${p.NombreProyecto || ''}</span></div>` : ''}
               <p class="text-muted small mb-2 text-break">${p.Descripción || ''}</p>
               <div class="progress mb-2" style="height: 8px;" title="${pct}% cumplidas">
                 <div class="progress-bar bg-success" style="width: ${pct}%"></div>
@@ -65,8 +75,25 @@
             </div>
           </div>
         </div>`;
-    })}`;
+  }
+
+  function renderizarPlanes(planes) {
     window.__PLANES_LISTADOS = planes;
+    const filtro = document.getElementById('planes-filtro');
+    if (filtro && !filtro.dataset.enlazado) {
+      filtro.dataset.enlazado = '1';
+      filtro.addEventListener('input', () => renderizarPlanes(window.__PLANES_LISTADOS || []));
+    }
+    const g = agruparPlanes(planes, filtro ? filtro.value : '');
+    const seccion = (id, lista, vacio) => {
+      document.getElementById(id + '-conteo').textContent = lista.length;
+      document.getElementById(id).innerHTML = lista.length
+        ? html`${lista.map(htmlTarjetaPlan)}`
+        : html`<div class="col-12 text-muted small">${vacio}</div>`;
+    };
+    const hayFiltro = filtro && filtro.value.trim();
+    seccion('planes-de-proyecto', g.deProyecto, hayFiltro ? 'Ningún plan de proyecto coincide.' : 'No hay planes de proyecto.');
+    seccion('planes-otros', g.otros, hayFiltro ? 'Ningún otro plan coincide.' : 'No hay otros planes.');
   }
 
   function poblarPaleta(seleccionado) {
