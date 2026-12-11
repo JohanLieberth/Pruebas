@@ -219,3 +219,30 @@
     </div>
   </div>
 </div>
+
+<!-- Modal Mover a otro plan -->
+<div class="modal fade" id="modalMoverPlan" tabindex="-1" aria-hidden="true" aria-labelledby="modalMoverPlanTitulo">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary-custom text-white">
+        <h5 class="modal-title fw-bold" id="modalMoverPlanTitulo"><i class="bi bi-arrow-left-right me-2"></i>Mover a otro plan</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="mover-plan-destino">Plan destino</label>
+          <select class="form-select" id="mover-plan-destino" onchange="alCambiarPlanMover();"></select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold" for="mover-plan-columna">Columna</label>
+          <select class="form-select" id="mover-plan-columna" disabled></select>
+        </div>
+        <p class="small text-muted mb-0"><i class="bi bi-info-circle me-1"></i>Las etiquetas del plan actual se quitarán. Si el destino es el plan de un proyecto, la tarea pasará a ese proyecto. El cambio queda en el historial.</p>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary-custom rounded-pill px-4" id="btn-confirmar-mover-plan" onclick="confirmarMoverPlan();" disabled>Mover</button>
+      </div>
+    </div>
+  </div>
+</div>

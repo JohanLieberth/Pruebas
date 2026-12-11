@@ -55,7 +55,8 @@ const TIPOS_COMENTARIO = {
   ESTATUS: 'Evento_Estatus',
   RECORDATORIO: 'Evento_Recordatorio',
   PRORROGA: 'Evento_Prorroga',
-  ASIGNACION: 'Evento_Asignacion'
+  ASIGNACION: 'Evento_Asignacion',
+  MOVIMIENTO: 'Evento_Movimiento'
 };
 const ARCHIVOS_HTML_PERMITIDOS = ['Styles', 'Dashboard', 'Proyectos', 'Minutas', 'Acuerdos', 'DetalleAcuerdo', 'Usuarios', 'Catalogos', 'Login', 'JavaScript',
   'MisTareas', 'Planes', 'Tablero', 'JavaScriptPlanner'];
@@ -664,6 +665,8 @@ function obtenerAccionesCliente_() {
       listarPersonasAsignables: listarPersonasAsignables_,
       listarMisTareas: listarMisTareas_,
       buscarGlobal: buscarGlobal_,
+      moverTareaAPlan: moverTareaAPlan_,
+      listarPlanesDestino: listarPlanesDestino_,
       agregarItemChecklist: agregarItemChecklist_,
       marcarItemChecklist: marcarItemChecklist_,
       eliminarItemChecklist: eliminarItemChecklist_,

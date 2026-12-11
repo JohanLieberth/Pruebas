@@ -560,6 +560,7 @@
           <div class="col-12 col-sm-6">
             <label class="text-muted small fw-semibold text-uppercase d-block mb-1">Plan</label>
             ${res.plan ? html`<span class="d-flex align-items-center gap-2"><span class="punto-color" style="background:${colorSeguro(res.plan.Color)}"></span><a href="#" onclick="event.preventDefault(); navegarA('plan', ${js(res.plan.ID_Plan)});">${res.plan.Nombre}</a></span>` : crudo('<span class="text-muted">Sin plan</span>')}
+            ${p.mover ? html`<button type="button" class="btn btn-link btn-sm p-0 mt-1 btn-mover-plan" onclick="abrirModalMoverPlan()"><i class="bi bi-arrow-left-right me-1"></i>Mover a otro plan</button>` : ''}
           </div>
           <div class="col-12 col-sm-6">
             <label class="text-muted small fw-semibold text-uppercase d-block mb-1" for="det-columna-select">Columna</label>
@@ -1306,4 +1307,59 @@
   }
 
   iniciarBuscadorGlobal();
+
+  // ---------- MOVER A OTRO PLAN ----------
+  let DESTINOS_MOVER = [];
+
+  function abrirModalMoverPlan() {
+    if (!PANEL_ACTUAL || !PANEL_ACTUAL.acuerdo) return;
+    const selPlan = document.getElementById('mover-plan-destino');
+    const selCol = document.getElementById('mover-plan-columna');
+    selPlan.innerHTML = html`<option value="">Cargando planes...</option>`;
+    selCol.innerHTML = '';
+    API
+      .withSuccessHandler(function(planes) {
+        DESTINOS_MOVER = planes || [];
+        selPlan.innerHTML = DESTINOS_MOVER.length
+          ? html`<option value="">-- Elija un plan --</option>${DESTINOS_MOVER.map(p => html`<option value="${p.ID_Plan}">${p.Nombre}${p.NombreProyecto ? ' · ' + p.NombreProyecto : ''}</option>`)}`
+          : html`<option value="">No hay otros planes donde pueda mover la tarea</option>`;
+        alCambiarPlanMover();
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar los planes', true); })
+      .listarPlanesDestino(PANEL_ACTUAL.acuerdo.ID_Acuerdo);
+    const el = document.getElementById('modalMoverPlan');
+    if (el && window.bootstrap) {
+      const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(el) : new bootstrap.Modal(el);
+      modal.show();
+    }
+  }
+
+  function alCambiarPlanMover() {
+    const id = document.getElementById('mover-plan-destino').value;
+    const plan = DESTINOS_MOVER.find(p => p.ID_Plan === id);
+    const selCol = document.getElementById('mover-plan-columna');
+    selCol.innerHTML = plan ? html`${plan.columnas.map(c => html`<option value="${c.ID_Columna}">${c.Nombre}</option>`)}` : '';
+    selCol.disabled = !plan;
+    document.getElementById('btn-confirmar-mover-plan').disabled = !plan || !plan.columnas.length;
+  }
+
+  function confirmarMoverPlan() {
+    const a = PANEL_ACTUAL && PANEL_ACTUAL.acuerdo;
+    const idPlan = document.getElementById('mover-plan-destino').value;
+    const idCol = document.getElementById('mover-plan-columna').value;
+    if (!a || !idPlan || !idCol) { mostrarToast('Elija el plan y la columna destino.', true); return; }
+    const boton = document.getElementById('btn-confirmar-mover-plan');
+    boton.disabled = true;
+    API
+      .withSuccessHandler(function(r) {
+        boton.disabled = false;
+        const el = document.getElementById('modalMoverPlan');
+        const inst = window.bootstrap && bootstrap.Modal.getInstance ? bootstrap.Modal.getInstance(el) : null;
+        if (inst) inst.hide();
+        mostrarToast((r && r.message) || 'Tarea movida.');
+        cargarDetalleAcuerdo(a.ID_Acuerdo);
+      })
+      .withFailureHandler(function(err) { boton.disabled = false; mostrarToast(err.message || 'No se pudo mover la tarea', true); })
+      .moverTareaAPlan(a.ID_Acuerdo, idPlan, idCol, a.Version || '');
+  }
 </script>

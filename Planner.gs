@@ -1122,3 +1122,84 @@ function ubicacionParaAcuerdoDeMinuta_(destino) {
   if (!destino) return undefined;
   return { idPlan: destino.idPlan, idColumna: destino.idColumna, orden: siguienteOrdenEnColumna_(destino.idColumna) };
 }
+
+// ==========================================
+// MOVER UNA TAREA A OTRO PLAN
+// ==========================================
+
+/** ¿Puede la sesión crear tareas en el plan? (misma regla que crearTareaEnColumna_) */
+function puedeCrearTareasEnPlan_(plan, sesion) {
+  const rol = rolEnPlan_(plan, sesion);
+  return rol === 'Administrador' || rol === ROLES_PLAN.PROPIETARIO || rol === ROLES_PLAN.MIEMBRO;
+}
+
+/** Tarea visible que la sesión puede mover entre planes (Administrador u Operador; cerrada solo Administrador). */
+function tareaMovibleEntrePlanes_(sesion, idAcuerdo) {
+  exigirRolEditorTablero_(sesion, 'mover tareas entre planes');
+  const tarea = obtenerAcuerdoAutorizado_(sesion, idAcuerdo);
+  if (sesion.rol !== ROLES.ADMINISTRADOR && ESTATUS_CERRADOS.indexOf(String(tarea.Estatus).trim()) !== -1) {
+    throw new Error('La tarea está cerrada; sólo un Administrador puede moverla de plan.');
+  }
+  return tarea;
+}
+
+/** Planes activos (distintos del actual) a los que la sesión puede mover la tarea, con sus columnas. */
+function listarPlanesDestino_(idAcuerdo) {
+  const sesion = validarSesion_();
+  const tarea = tareaMovibleEntrePlanes_(sesion, idAcuerdo);
+  const actual = String(tarea.ID_Plan || '').trim();
+  return tabla_(HOJAS.PLANES).filas()
+    .filter(function (p) {
+      return String(p.ID_Plan).trim() !== actual && String(p.Estatus).trim() !== 'Archivado' && puedeCrearTareasEnPlan_(p, sesion);
+    })
+    .map(function (p) {
+      return {
+        ID_Plan: p.ID_Plan, Nombre: String(p.Nombre), Color: p.Color, NombreProyecto: nombreProyectoDePlan_(p),
+        columnas: columnasDelPlan_(p.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: String(c.Nombre) }; })
+      };
+    })
+    .sort(function (a, b) { return String(a.Nombre).localeCompare(String(b.Nombre), 'es'); });
+}
+
+/**
+ * Mueve la tarea a una columna de otro plan. Quita las etiquetas del plan anterior,
+ * toma el proyecto del plan destino si es un plan de proyecto y deja registro.
+ */
+function moverTareaAPlan_(idAcuerdo, idPlanDestino, idColumnaDestino, versionEsperada) {
+  const sesion = validarSesion_();
+  return conBloqueo_(function () {
+    const tarea = tareaMovibleEntrePlanes_(sesion, idAcuerdo);
+    const id = String(tarea.ID_Acuerdo).trim();
+    const planDestino = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', String(idPlanDestino || '').trim());
+    if (!planDestino || !puedeVerPlan_(planDestino, sesion)) throw new Error('Plan no encontrado o sin acceso.');
+    if (String(planDestino.ID_Plan).trim() === String(tarea.ID_Plan || '').trim()) throw new Error('La tarea ya está en ese plan.');
+    if (!puedeCrearTareasEnPlan_(planDestino, sesion)) throw new Error('Sólo los miembros del plan destino pueden mover tareas a él.');
+    exigirPlanActivo_(planDestino);
+    const col = tabla_(HOJAS.COLUMNAS).buscarPor('ID_Columna', String(idColumnaDestino || '').trim());
+    if (!col || String(col.ID_Plan).trim() !== String(planDestino.ID_Plan).trim()) {
+      throw new Error('La columna destino no pertenece al plan elegido.');
+    }
+    const fila = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    compararVersion_(fila, versionEsperada);
+
+    const planOrigen = tabla_(HOJAS.PLANES).buscarPor('ID_Plan', String(tarea.ID_Plan || '').trim());
+    const cambios = {
+      'ID_Plan': planDestino.ID_Plan,
+      'ID_Columna': col.ID_Columna,
+      'Orden_Columna': siguienteOrdenEnColumna_(col.ID_Columna),
+      'Fecha_Modificación': formatDate_(new Date())
+    };
+    if (String(planDestino.Origen).trim() === 'Proyecto' && String(planDestino.ID_Proyecto || '').trim()) {
+      cambios['ID_Proyecto'] = planDestino.ID_Proyecto;
+    }
+    tabla_(HOJAS.ACUERDOS).actualizar(fila._fila, cambios);
+    // Las etiquetas pertenecen al plan anterior.
+    const usos = tabla_(HOJAS.ETIQUETAS_TAREA).filtrarPor('ID_Acuerdo', id).map(function (r) { return r._fila; });
+    if (usos.length) tabla_(HOJAS.ETIQUETAS_TAREA).eliminarFilas(usos);
+    registrarComentario_(getSpreadsheet_(), id, sesion.email,
+      'Movida del plan "' + (planOrigen ? planOrigen.Nombre : 'sin plan') + '" al plan "' + planDestino.Nombre + '" (columna "' + col.Nombre + '").',
+      TIPOS_COMENTARIO.MOVIMIENTO);
+    const guardada = tabla_(HOJAS.ACUERDOS).buscarPor('ID_Acuerdo', id);
+    return { success: true, version: String(guardada.Fecha_Modificación || ''), message: 'Tarea movida al plan "' + planDestino.Nombre + '".' };
+  }, 10000);
+}
