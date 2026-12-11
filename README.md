@@ -83,6 +83,16 @@ Las columnas nuevas se agregan automáticamente al final de las hojas existentes
 - Los responsables pueden registrarse por correo o por nombre; los nombres se resuelven a correo con Usuarios, asistentes predeterminados y listas de asistencia.
 - Editar una minuta ya no reinicia el estatus de sus acuerdos.
 
+### Navegación, búsqueda y tema (Fase 5)
+- **Menú:** Mis tareas · Planes · **Acuerdos** · **Proyectos** · Minutas · Gráficos (+ Usuarios y Catálogos para el Administrador). *Proyectos* lo ven Administrador, Jefatura y Lector (solo el Administrador edita); cada proyecto tiene **Abrir plan**.
+- **Buscador** en la barra superior: escriba 2 o más caracteres (ID, folio de minuta, título o descripción de un acuerdo, nombre de un plan o proyecto). Los resultados salen agrupados en Planes, Proyectos y Acuerdos; se navega con flechas, Enter y Escape. *Ver todos los acuerdos* abre la vista Acuerdos con ese texto como filtro. Solo aparece lo que usted ya puede ver.
+- **Ruta (migas de pan)** arriba del tablero (*Planes › Proyecto › Plan*) y del detalle (*Acuerdos/Planes/Mis tareas › Plan › ID*); cada parte es un enlace.
+- **Planes** separados en *Planes de proyectos* y *Otros planes*, con cuadro para filtrar y la insignia del proyecto en cada tarjeta.
+- **Acuerdos y tareas:** todas las tareas visibles de todos los planes, con su plan (enlace al tablero), columna y asignados. Filtros por texto, plan, proyecto (o *Sin proyecto*), persona (o *Sin asignar*), vencimiento, estatus, prioridad, subdirección y jefatura; muestra "N de M acuerdos".
+- **Mover a otro plan** (detalle de la tarea, Administrador y Operador): solo a planes activos donde usted puede crear tareas. Se quitan las etiquetas del plan anterior; si el destino es el plan de un proyecto, la tarea pasa a ese proyecto; queda en el historial. Una tarea cerrada solo la mueve un Administrador.
+- **Tema 60/30/10:** zafiro `#13285A` (fondo, barra, encabezados), perla `#ECEBE6` (tarjetas, tablas, formularios) y naranja brasa `#FF5A12` (botón principal, opción activa, foco del teclado, "hoy"). Los botones naranjas llevan texto zafiro y todos los pares de color pasan el contraste WCAG AA (lo verifica `tests/tema.test.js`).
+- Nuevo archivo de servidor `Busqueda.gs` (súbalo con `clasp push`). No requiere permisos nuevos.
+
 ### Vistas del plan e indicadores (Fase 4)
 Cada plan tiene las pestañas **Tablero · Lista · Calendario · Gráficos** (todas muestran sólo las tareas que usted puede ver; cambiar de pestaña no recarga datos y la pestaña se conserva al recargar el plan):
 - **Lista:** tabla con título, columna, asignados, etiquetas, prioridad, progreso, avance y fecha límite, ordenada por fecha (las tareas sin fecha al final). Filtros por texto, etiqueta, persona (o *Sin asignar*), progreso y vencimiento (*Vencidas*, *Vencen hoy*, *Próximos 7 días*, *Sin fecha*). Clic o Enter en una fila abre la tarea.
