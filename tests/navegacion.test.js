@@ -18,6 +18,7 @@ test('listarProyectos incluye el ID_Plan del plan del proyecto y listarPlanes el
   assert.ok(pr.ID_Plan, 'el proyecto trae su plan');
   assert.equal(pr.ID_Plan, plan.ID_Plan);
   assert.equal(plan.NombreProyecto, 'Rehabilitación Centro');
+  assert.equal(sim.llamar('obtenerPlan', [plan.ID_Plan], tokens.admin).plan.NombreProyecto, 'Rehabilitación Centro', 'para la ruta del tablero');
   const { idPlan: idLibre } = sim.llamar('crearPlan', [{ nombre: 'Libre' }], tokens.admin);
   const libre = sim.llamar('listarPlanes', [], tokens.admin).find(p => p.ID_Plan === idLibre);
   assert.equal(libre.NombreProyecto, '');
@@ -85,5 +86,48 @@ test('Planes muestra las dos secciones con conteo, la insignia del proyecto y fi
   f.dispatchEvent(new w.Event('input'));
   assert.equal(doc.querySelectorAll('#planes-de-proyecto .tarjeta-plan').length, 0);
   assert.equal(doc.querySelectorAll('#planes-otros .tarjeta-plan').length, 1);
+  sinInyeccion(w);
+});
+
+// ---------------------------------------------------------------
+// Tarea 3: migas de pan
+// ---------------------------------------------------------------
+function planDatos(extra) {
+  return Object.assign({ plan: { ID_Plan: 'PLN-1', Nombre: 'Obra', Color: '#198754', Origen: 'Proyecto', ID_Proyecto: 'PRY-1', NombreProyecto: 'Rehabilitación' },
+    rol: 'Miembro', puedeAdministrar: false, columnas: [], tareas: [], etiquetas: [] }, extra || {});
+}
+const migas = (doc, id) => Array.from(doc.querySelectorAll(`#${id} li`), li => li.textContent.trim());
+
+test('el tablero muestra la ruta Planes › Proyecto › Plan con enlaces que funcionan', () => {
+  const w = cargarApp(OPERADOR, { obtenerPlan: planDatos(), listarPlanes: [] });
+  w.navegarA('plan', 'PLN-1');
+  const doc = w.document;
+  assert.deepEqual(migas(doc, 'migas-plan'), ['Planes', 'Rehabilitación', 'Obra']);
+  const ultimo = doc.querySelector('#migas-plan li:last-child');
+  assert.equal(ultimo.getAttribute('aria-current'), 'page');
+  assert.equal(ultimo.querySelector('a'), null);
+  assert.equal(doc.querySelector('#migas-plan nav, #migas-plan[aria-label], #migas-plan nav[aria-label]') !== null, true);
+  doc.querySelector('#migas-plan li:first-child a').click();
+  assert.ok(!doc.getElementById('view-planes').classList.contains('d-none'));
+});
+
+test('el detalle abierto desde Acuerdos empieza la ruta en Acuerdos; desde el tablero, en Planes › Plan', () => {
+  const det = { acuerdo: { ID_Acuerdo: 'ACU-1', Título: XSS, Descripción_Acuerdo: 'x', Estatus: 'Pendiente', Avance: 0, ID_Plan: 'PLN-1' },
+    plan: { ID_Plan: 'PLN-1', Nombre: XSS, Color: '#198754' }, columnas: [], asignados: [], etiquetas: [], etiquetasPlan: [], checklist: [], adjuntos: [], comentarios: [], notificaciones: [],
+    permisos: { editar: false, gestionar: false, mover: false, adminPlan: false }, transicionesPermitidas: [] };
+  const w = cargarApp(OPERADOR, { obtenerAcuerdo: det, listarAcuerdos: [], obtenerPlan: planDatos() });
+  w.navegarA('acuerdos');
+  w.navegarA('detalle-acuerdo', 'ACU-1');
+  const doc = w.document;
+  let m = migas(doc, 'migas-detalle');
+  assert.equal(m[0], 'Acuerdos');
+  assert.equal(m[m.length - 1], 'ACU-1');
+  w.navegarA('plan', 'PLN-1');
+  w.navegarA('detalle-acuerdo', 'ACU-1');
+  m = migas(doc, 'migas-detalle');
+  assert.equal(m[0], 'Planes');
+  assert.match(m[1], /onerror/, 'el nombre del plan va como texto');
+  doc.querySelectorAll('#migas-detalle li a')[1].click();
+  assert.ok(w.__llamadas.some(l => l.accion === 'obtenerPlan' && l.args[0] === 'PLN-1'));
   sinInyeccion(w);
 });

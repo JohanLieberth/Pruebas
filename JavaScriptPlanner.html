@@ -251,6 +251,7 @@
 
   function renderizarTablero(datos) {
     PLAN_ACTUAL = datos;
+    renderizarMigas('migas-plan', migasDePlan(datos.plan).concat([{ texto: datos.plan.Nombre }]));
     document.getElementById('tablero-nombre').innerText = datos.plan.Nombre || '';
     document.getElementById('tablero-descripcion').innerText = datos.plan.Descripción || '';
     document.getElementById('tablero-color').style.background = colorSeguro(datos.plan.Color);
@@ -541,6 +542,7 @@
 
   function renderizarPanelPlanner(res) {
     PANEL_ACTUAL = res;
+    if (res && res.acuerdo) renderizarMigasDetalle(res);
     const cont = document.getElementById('det-planner');
     if (!cont) return;
     if (!res || !res.permisos) { cont.classList.add('d-none'); return; }
@@ -1139,5 +1141,44 @@
       data: { labels: e.porAsignado.map(a => nombreAsignado(a.correo)), datasets: [{ label: 'Abiertas', data: e.porAsignado.map(a => a.abiertas), backgroundColor: '#13285A', borderRadius: 4 }] },
       options: opciones({ indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } })
     }));
+  }
+
+  // ---------- MIGAS DE PAN ----------
+  /**
+   * Dibuja la ruta en un <nav>: migas = [{texto, vista?, parametro?}]. El último
+   * elemento es la página actual (sin enlace, aria-current="page").
+   */
+  function renderizarMigas(contenedorId, migas) {
+    const nav = document.getElementById(contenedorId);
+    if (!nav) return;
+    nav.innerHTML = html`<ol class="breadcrumb mb-0">${migas.map((m, i) => {
+      const ultimo = i === migas.length - 1;
+      if (ultimo) return html`<li class="breadcrumb-item active text-break" aria-current="page">${m.texto}</li>`;
+      return m.vista
+        ? html`<li class="breadcrumb-item"><a href="#" data-vista="${m.vista}" data-parametro="${m.parametro || ''}">${m.texto}</a></li>`
+        : html`<li class="breadcrumb-item">${m.texto}</li>`;
+    })}</ol>`;
+    nav.querySelectorAll('a[data-vista]').forEach(a => a.addEventListener('click', ev => {
+      ev.preventDefault();
+      navegarA(a.dataset.vista, a.dataset.parametro || null);
+    }));
+  }
+
+  function migasDePlan(plan) {
+    const migas = [{ texto: 'Planes', vista: 'planes' }];
+    if (plan.Origen === 'Proyecto' && plan.NombreProyecto) {
+      migas.push(CURRENT_USER.rol === 'Operador' ? { texto: plan.NombreProyecto } : { texto: plan.NombreProyecto, vista: 'proyectos' });
+    }
+    return migas;
+  }
+
+  /** Ruta del detalle: raíz según desde dónde se abrió, luego el plan y la tarea. */
+  function renderizarMigasDetalle(res) {
+    const origen = (typeof ORIGEN_DETALLE !== 'undefined' && ORIGEN_DETALLE && ORIGEN_DETALLE.vista) || '';
+    const raices = { 'acuerdos': { texto: 'Acuerdos', vista: 'acuerdos' }, 'mis-tareas': { texto: 'Mis tareas', vista: 'mis-tareas' } };
+    const migas = [raices[origen] || { texto: 'Planes', vista: 'planes' }];
+    if (res.plan) migas.push({ texto: res.plan.Nombre, vista: 'plan', parametro: res.plan.ID_Plan });
+    migas.push({ texto: res.acuerdo.ID_Acuerdo });
+    renderizarMigas('migas-detalle', migas);
   }
 </script>

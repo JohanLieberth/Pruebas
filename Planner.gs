@@ -428,7 +428,7 @@ function obtenerPlan_(idPlan) {
   if (!plan || !puedeVerPlan_(plan, sesion, grupos)) throw new Error('Plan no encontrado o sin acceso.');
   const administra = puedeAdministrarPlan_(plan, sesion);
   const resultado = {
-    plan: limpiarFila_(plan),
+    plan: Object.assign(limpiarFila_(plan), { NombreProyecto: nombreProyectoDePlan_(plan) }),
     rol: rolEnPlan_(plan, sesion),
     puedeAdministrar: administra,
     columnas: columnasDelPlan_(plan.ID_Plan).map(function (c) { return { ID_Columna: c.ID_Columna, Nombre: c.Nombre, Orden: Number(c.Orden) || 0 }; }),
