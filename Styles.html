@@ -5,19 +5,47 @@
 
 <style>
   :root {
-    --primary-color: #2b4c7e;
-    --primary-hover: #1f375c;
-    --secondary-color: #4a6fa5;
-    --accent-color: #00a896;
-    --bg-light: #f4f7fb;
-    --card-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    /* Tema institucional 60 / 30 / 10 */
+    --zafiro: #13285A;          /* 60 %: fondo, barra, encabezados */
+    --zafiro-claro: #1E3A7B;
+    --zafiro-oscuro: #0C1A3D;
+    --perla: #ECEBE6;           /* 30 %: tarjetas, tablas, formularios */
+    --perla-oscuro: #D9D7CF;
+    --perla-clara: #F7F6F2;
+    --brasa: #FF5A12;           /* 10 %: acción principal, activo, alertas */
+    --brasa-clara: #FF7A3D;
+    --texto-sobre-perla: #1B2433;
+    --texto-suave-sobre-perla: #4F5666;
+    --texto-sobre-zafiro: #ECEBE6;
+    --texto-suave-sobre-zafiro: #B9C3DA;
+    --exito: #2E7D5B;
+    --peligro: #C0392B;
+    --advertencia: #E0A100;
+    --info: #3D6FD1;
+
+    --primary-color: var(--zafiro);
+    --primary-hover: var(--zafiro-oscuro);
+    --secondary-color: var(--zafiro-claro);
+    --accent-color: var(--brasa);
+    --bg-light: var(--zafiro);
+    --card-shadow: 0 0.125rem 0.35rem rgba(0, 0, 0, 0.25);
     --border-radius: 0.5rem;
+
+    /* Colores de Bootstrap alineados al tema */
+    --bs-primary: #1E3A7B; --bs-primary-rgb: 30, 58, 123;
+    --bs-success: #2E7D5B; --bs-success-rgb: 46, 125, 91;
+    --bs-danger: #C0392B; --bs-danger-rgb: 192, 57, 43;
+    --bs-warning: #E0A100; --bs-warning-rgb: 224, 161, 0;
+    --bs-info: #3D6FD1; --bs-info-rgb: 61, 111, 209;
+    --bs-link-color: #1E3A7B; --bs-link-color-rgb: 30, 58, 123;
+    --bs-link-hover-color: #0C1A3D;
+    --bs-body-color: #1B2433;
   }
 
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: var(--bg-light);
-    color: #333333;
+    background-color: var(--zafiro);
+    color: var(--texto-sobre-perla);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
@@ -34,14 +62,15 @@
   }
 
   .btn-primary-custom {
-    background-color: var(--primary-color);
-    color: white;
+    background-color: var(--brasa);
+    color: var(--zafiro);
+    font-weight: 600;
     border: none;
   }
 
-  .btn-primary-custom:hover {
-    background-color: var(--primary-hover);
-    color: white;
+  .btn-primary-custom:hover, .btn-primary-custom:focus {
+    background-color: var(--brasa-clara);
+    color: var(--zafiro);
   }
 
   .card-kpi {
@@ -69,15 +98,15 @@
 
   .table-responsive {
     border-radius: var(--border-radius);
-    background: white;
+    background: var(--perla);
     box-shadow: var(--card-shadow);
   }
 
   .table thead th {
-    background-color: #f8f9fa;
-    color: #495057;
+    background-color: var(--perla-oscuro);
+    color: var(--texto-sobre-perla);
     font-weight: 600;
-    border-bottom: 2px solid #dee2e6;
+    border-bottom: 2px solid var(--zafiro);
   }
 
   /* Timeline de Comentarios */
@@ -94,7 +123,7 @@
     top: 0;
     bottom: 0;
     width: 2px;
-    background: #e9ecef;
+    background: var(--perla-oscuro);
   }
 
   .timeline-item {
@@ -116,7 +145,7 @@
   }
 
   .timeline-body {
-    background: white;
+    background: var(--perla-clara);
     border-radius: var(--border-radius);
     padding: 1rem;
     border: 1px solid #e9ecef;
@@ -125,13 +154,13 @@
 
   /* Semáforo de Vencimiento */
   .semaforo-vencido {
-    border-left: 5px solid #dc3545 !important;
+    border-left: 5px solid var(--peligro) !important;
   }
   .semaforo-por-vencer {
-    border-left: 5px solid #ffc107 !important;
+    border-left: 5px solid var(--advertencia) !important;
   }
   .semaforo-en-tiempo {
-    border-left: 5px solid #198754 !important;
+    border-left: 5px solid var(--exito) !important;
   }
 
   /* Loader Modal */
@@ -141,7 +170,7 @@
     left: 0;
     width: 100vw;
     height: 100vh;
-    background-color: rgba(255, 255, 255, 0.75);
+    background-color: rgba(12, 26, 61, 0.6);
     z-index: 9999;
     display: flex;
     justify-content: center;
@@ -154,14 +183,14 @@
   .opcion-color { cursor: pointer; }
   .muestra-color { display: inline-block; width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; }
   .opcion-color input:checked + .muestra-color { border-color: #212529; }
-  .opcion-color input:focus-visible + .muestra-color { outline: 2px solid #0d6efd; outline-offset: 2px; }
+  .opcion-color input:focus-visible + .muestra-color { outline: 2px solid var(--brasa); outline-offset: 2px; }
   .punto-color { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
   .tablero { overflow-x: auto; align-items: flex-start; min-height: 60vh; }
-  .columna-tablero { flex: 0 0 290px; background: #eef1f6; border-radius: var(--border-radius); padding: .6rem; max-height: 75vh; display: flex; flex-direction: column; }
+  .columna-tablero { flex: 0 0 290px; background: var(--perla); color: var(--texto-sobre-perla); border-radius: var(--border-radius); padding: .6rem; max-height: 75vh; display: flex; flex-direction: column; }
   .columna-tablero .lista-tarjetas { overflow-y: auto; min-height: 40px; flex: 1 1 auto; }
-  .tarjeta-tarea { background: #fff; border-radius: .4rem; padding: .6rem .7rem; margin-bottom: .5rem; box-shadow: var(--card-shadow); cursor: pointer; border-left: 4px solid transparent; }
+  .tarjeta-tarea { background: var(--perla-clara); border-radius: .4rem; padding: .6rem .7rem; margin-bottom: .5rem; box-shadow: var(--card-shadow); cursor: pointer; border-left: 4px solid transparent; }
   .tarjeta-tarea:hover { box-shadow: 0 .25rem .6rem rgba(0,0,0,.12); }
-  .tarjeta-tarea.vencida .fecha-tarea { color: #dc3545; font-weight: 600; }
+  .tarjeta-tarea.vencida .fecha-tarea { color: var(--peligro); font-weight: 600; }
   .tarjeta-tarea.sortable-ghost { opacity: .4; }
   .iniciales { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--secondary-color); color: #fff; font-size: .65rem; font-weight: 600; margin-left: -6px; border: 2px solid #fff; }
   .iniciales:first-child { margin-left: 0; }
@@ -174,13 +203,64 @@
 
   /* Calendario del plan */
   .calendario-fila { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .calendario-dia { min-height: 96px; border-top: 1px solid #e9ecef; border-left: 1px solid #e9ecef; padding: 4px; overflow: hidden; }
-  .calendario-dia.fuera-mes { background: #f8f9fa; }
+  .calendario-dia { min-height: 96px; border-top: 1px solid var(--perla-oscuro); border-left: 1px solid var(--perla-oscuro); padding: 4px; overflow: hidden; }
+  .calendario-dia.fuera-mes { background: var(--perla-oscuro); }
   .calendario-dia.fuera-mes .numero-dia { opacity: .5; }
-  .calendario-dia.hoy .numero-dia { background: #2b4c7e; color: #fff !important; border-radius: 50%; width: 1.6rem; height: 1.6rem; display: inline-flex; align-items: center; justify-content: center; }
-  .chip-calendario { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid #2b4c7e; background: #eef2f8; border-radius: 4px; font-size: .75rem; padding: 2px 4px; margin-top: 2px; }
-  .chip-calendario.vencida { border-left-color: #dc3545; background: #fbe9eb; color: #842029; }
+  .calendario-dia.hoy .numero-dia { background: var(--brasa); color: var(--zafiro) !important; font-weight: 700; border-radius: 50%; width: 1.6rem; height: 1.6rem; display: inline-flex; align-items: center; justify-content: center; }
+  .chip-calendario { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--zafiro); background: var(--perla-oscuro); color: var(--texto-sobre-perla); border-radius: 4px; font-size: .75rem; padding: 2px 4px; margin-top: 2px; }
+  .chip-calendario.vencida { border-left-color: var(--peligro); background: #F6DEDB; color: #7A1F15; }
   .chip-calendario.cerrada { opacity: .6; text-decoration: line-through; }
-  .chip-calendario:focus-visible { outline: 2px solid #0d6efd; }
+  
   .fila-lista-plan { cursor: pointer; }
+  /* ================= TEMA: zafiro (60) · perla (30) · brasa (10) ================= */
+  /* Zonas sobre zafiro: barra superior y encabezados/títulos que van directo sobre el fondo. */
+  .navbar.bg-primary-custom { background-color: var(--zafiro-oscuro) !important; border-bottom: 1px solid var(--zafiro-claro); }
+  .navbar-dark .nav-link.nav-btn { color: var(--texto-suave-sobre-zafiro); border-bottom: 3px solid transparent; }
+  .navbar-dark .nav-link.nav-btn:hover { color: #fff; }
+  .navbar-dark .nav-link.nav-btn.active { color: #fff; border-bottom-color: var(--brasa); font-weight: 600; }
+  .text-white-50 { color: var(--texto-suave-sobre-zafiro) !important; }
+  .app-view { color: var(--texto-sobre-zafiro); }
+  .app-view .text-muted { color: var(--texto-suave-sobre-zafiro) !important; }
+  .app-view .text-dark { color: var(--texto-sobre-zafiro) !important; }
+  .app-view .text-primary { color: var(--brasa) !important; }
+  .app-view > .d-flex .btn-outline-secondary, .app-view > .d-flex .btn-outline-primary,
+  .app-view > div > .d-flex .btn-outline-secondary { color: var(--texto-sobre-zafiro); border-color: var(--texto-suave-sobre-zafiro); }
+  .app-view > .d-flex .btn-outline-secondary:hover, .app-view > .d-flex .btn-outline-primary:hover { background: var(--zafiro-claro); color: #fff; }
+  .app-view .form-check-label { color: inherit; }
+  .app-view .nav-tabs { border-bottom-color: var(--zafiro-claro); }
+  .app-view .nav-tabs .nav-link { color: var(--texto-suave-sobre-zafiro); border: 0; border-bottom: 3px solid transparent; background: transparent; }
+  .app-view .nav-tabs .nav-link.active { color: #fff; border-bottom-color: var(--brasa); font-weight: 600; }
+  .app-view hr { border-color: var(--texto-suave-sobre-zafiro); }
+
+  /* Superficies perla: todo lo que se lee vuelve a texto oscuro. */
+  .card, .modal-content, .table-responsive, .list-group-item, .dropdown-menu, .bg-white, .calendario-plan, .columna-tablero, .tarjeta-tarea {
+    background-color: var(--perla);
+    color: var(--texto-sobre-perla);
+  }
+  .bg-white { background-color: var(--perla) !important; }
+  .bg-light { background-color: var(--perla-oscuro) !important; }
+  .card .text-muted, .modal-content .text-muted, .table-responsive .text-muted, .list-group-item .text-muted,
+  .bg-white .text-muted, .columna-tablero .text-muted, .calendario-plan .text-muted { color: var(--texto-suave-sobre-perla) !important; }
+  footer, footer.bg-white { background-color: var(--zafiro-oscuro) !important; color: var(--texto-suave-sobre-zafiro) !important; border-top-color: var(--zafiro-claro) !important; }
+  .card .text-dark, .modal-content .text-dark, .table-responsive .text-dark, .list-group-item .text-dark, .columna-tablero .text-dark { color: var(--texto-sobre-perla) !important; }
+  .card .text-primary, .modal-content .text-primary, .table-responsive .text-primary, .list-group-item .text-primary, .columna-tablero .text-primary { color: var(--zafiro-claro) !important; }
+  .card .btn-outline-secondary, .modal-content .btn-outline-secondary { color: var(--texto-sobre-perla); border-color: var(--texto-suave-sobre-perla); }
+  .card .btn-outline-secondary:hover, .modal-content .btn-outline-secondary:hover { background: var(--zafiro); color: #fff; }
+  .card-header { background-color: var(--perla-oscuro) !important; color: var(--texto-sobre-perla); }
+  .table { --bs-table-bg: var(--perla); --bs-table-color: var(--texto-sobre-perla); --bs-table-hover-bg: var(--perla-oscuro); --bs-table-hover-color: var(--texto-sobre-perla); }
+  .list-group-item-action:hover, .list-group-item-action:focus { background-color: var(--perla-oscuro); color: var(--texto-sobre-perla); }
+  .modal-header.bg-primary-custom { background-color: var(--zafiro) !important; color: var(--texto-sobre-zafiro); }
+  .form-control, .form-select { background-color: #fff; color: var(--texto-sobre-perla); border-color: #A9A79E; }
+  .form-control:focus, .form-select:focus { border-color: var(--brasa); box-shadow: 0 0 0 .2rem rgba(255, 90, 18, .3); }
+
+  /* Botones y estados */
+  .btn-primary { --bs-btn-bg: var(--zafiro-claro); --bs-btn-border-color: var(--zafiro-claro); --bs-btn-hover-bg: var(--zafiro); --bs-btn-hover-border-color: var(--zafiro); --bs-btn-color: #fff; --bs-btn-hover-color: #fff; }
+  .btn-outline-primary { --bs-btn-color: var(--zafiro-claro); --bs-btn-border-color: var(--zafiro-claro); --bs-btn-hover-bg: var(--zafiro-claro); --bs-btn-hover-border-color: var(--zafiro-claro); --bs-btn-hover-color: #fff; }
+  .badge.bg-info { color: #fff !important; }
+  .progress { background-color: var(--perla-oscuro); }
+
+  /* Foco visible para teclado en toda la app */
+  a:focus-visible, button:focus-visible, [tabindex]:focus-visible, .form-check-input:focus-visible {
+    outline: 3px solid var(--brasa); outline-offset: 2px; box-shadow: none;
+  }
 </style>

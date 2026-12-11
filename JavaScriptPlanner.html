@@ -1022,7 +1022,8 @@
 
   // ---------- VISTA GRÁFICOS DEL PLAN ----------
   let GRAFICAS_PLAN = [];
-  const COLORES_ESTATUS_UI = { 'Pendiente': '#ffc107', 'En Proceso': '#0d6efd', 'Cumplido': '#198754', 'Cancelado': '#6c757d' };
+  const COLORES_ESTATUS_UI = { 'Pendiente': '#E0A100', 'En Proceso': '#3D6FD1', 'Cumplido': '#2E7D5B', 'Cancelado': '#6B7A99' };
+  const PALETA_GRAFICAS_UI = ['#13285A', '#FF5A12', '#3D6FD1', '#2E7D5B', '#E0A100', '#C0392B', '#6B7A99', '#9C6ADE'];
 
   /**
    * Estadísticas del plan sobre sus tareas visibles.
@@ -1108,7 +1109,7 @@
     }));
     GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-asignados'), {
       type: 'bar',
-      data: { labels: e.porAsignado.map(a => nombreAsignado(a.correo)), datasets: [{ label: 'Abiertas', data: e.porAsignado.map(a => a.abiertas), backgroundColor: '#2b4c7e', borderRadius: 4 }] },
+      data: { labels: e.porAsignado.map(a => nombreAsignado(a.correo)), datasets: [{ label: 'Abiertas', data: e.porAsignado.map(a => a.abiertas), backgroundColor: '#13285A', borderRadius: 4 }] },
       options: opciones({ indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } })
     }));
   }
