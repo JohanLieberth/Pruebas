@@ -18,6 +18,10 @@
     --texto-suave-sobre-perla: #4F5666;
     --texto-sobre-zafiro: #ECEBE6;
     --texto-suave-sobre-zafiro: #B9C3DA;
+    --peligro-sobre-zafiro: #FF8A73;
+    --exito-sobre-zafiro: #7DD3A8;
+    --advertencia-sobre-zafiro: #F5C04A;
+    --secundario-sobre-zafiro: #B9C3DA;
     --exito: #2E7D5B;
     --peligro: #C0392B;
     --advertencia: #E0A100;
@@ -219,7 +223,11 @@
   .migas .breadcrumb-item + .breadcrumb-item::before { content: "›"; }
   .navbar-nav .nav-link { white-space: nowrap; }
   @media (min-width: 1200px) { .navbar-nav .nav-link { padding-left: .55rem !important; padding-right: .55rem !important; } }
-  .buscador-global { flex: 1 1 220px; min-width: 200px; max-width: 340px; }
+  .buscador-global { flex: 1 1 200px; min-width: 170px; max-width: 340px; }
+  .usuario-barra { display: none; max-width: 240px; }
+  @media (min-width: 1200px) and (max-width: 1299.98px) { .navbar-nav .nav-link > i { display: none; } }
+  @media (min-width: 1700px) { .usuario-barra { display: block; } }
+  @media (max-width: 1199.98px) { .buscador-resultados { left: 0; right: auto; } }
   .insignia-conteo { background: var(--zafiro-claro); color: #fff; }
   .buscador-global .form-control { padding-left: 2rem; background-color: var(--zafiro); color: var(--texto-sobre-zafiro); border-color: var(--zafiro-claro); }
   .buscador-global .form-control::placeholder { color: var(--texto-suave-sobre-zafiro); }
@@ -244,6 +252,13 @@
   .app-view .text-muted { color: var(--texto-suave-sobre-zafiro) !important; }
   .app-view .text-dark { color: var(--texto-sobre-zafiro) !important; }
   .app-view .text-primary { color: var(--brasa) !important; }
+  .app-view .text-danger { color: var(--peligro-sobre-zafiro) !important; }
+  .app-view .text-success { color: var(--exito-sobre-zafiro) !important; }
+  .app-view .text-warning { color: var(--advertencia-sobre-zafiro) !important; }
+  .app-view .text-secondary { color: var(--secundario-sobre-zafiro) !important; }
+  .badge.bg-light { color: var(--texto-sobre-perla) !important; }
+  #spinner-overlay .text-primary, #spinner-overlay .text-muted, #spinner-overlay p, #spinner-overlay div { color: var(--texto-sobre-zafiro) !important; }
+  #spinner-overlay .spinner-border { color: var(--brasa) !important; }
   .app-view > .d-flex .btn-outline-secondary, .app-view > .d-flex .btn-outline-primary,
   .app-view > div > .d-flex .btn-outline-secondary { color: var(--texto-sobre-zafiro); border-color: var(--texto-suave-sobre-zafiro); }
   .app-view > .d-flex .btn-outline-secondary:hover, .app-view > .d-flex .btn-outline-primary:hover { background: var(--zafiro-claro); color: #fff; }
@@ -266,6 +281,10 @@
   footer, footer.bg-white { background-color: var(--zafiro-oscuro) !important; color: var(--texto-suave-sobre-zafiro) !important; border-top-color: var(--zafiro-claro) !important; }
   .card .text-dark, .modal-content .text-dark, .table-responsive .text-dark, .list-group-item .text-dark, .columna-tablero .text-dark { color: var(--texto-sobre-perla) !important; }
   .card .text-primary, .modal-content .text-primary, .table-responsive .text-primary, .list-group-item .text-primary, .columna-tablero .text-primary { color: var(--zafiro-claro) !important; }
+  .card .text-danger, .modal-content .text-danger, .table-responsive .text-danger, .list-group-item .text-danger, .columna-tablero .text-danger, .tarjeta-tarea .text-danger, .dropdown-menu .text-danger { color: var(--peligro) !important; }
+  .card .text-success, .modal-content .text-success, .table-responsive .text-success, .list-group-item .text-success, .columna-tablero .text-success, .dropdown-menu .text-success { color: var(--exito) !important; }
+  .card .text-warning, .modal-content .text-warning, .table-responsive .text-warning, .list-group-item .text-warning, .columna-tablero .text-warning { color: #7A5600 !important; }
+  .card .text-secondary, .modal-content .text-secondary, .table-responsive .text-secondary, .list-group-item .text-secondary, .columna-tablero .text-secondary, .tarjeta-tarea .text-secondary, .dropdown-menu .text-secondary { color: var(--texto-suave-sobre-perla) !important; }
   .card .btn-outline-secondary, .modal-content .btn-outline-secondary { color: var(--texto-sobre-perla); border-color: var(--texto-suave-sobre-perla); }
   .card .btn-outline-secondary:hover, .modal-content .btn-outline-secondary:hover { background: var(--zafiro); color: #fff; }
   .card-header { background-color: var(--perla-oscuro) !important; color: var(--texto-sobre-perla); }

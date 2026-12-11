@@ -273,6 +273,8 @@
 
     const descRol = CURRENT_USER.rol === 'Jefatura' ? `Jefatura (${CURRENT_USER.jefaturaDepartamento || CURRENT_USER.subdireccion})` : `${CURRENT_USER.rol} • ${CURRENT_USER.subdireccion}`;
     document.getElementById('user-display-name').innerText = CURRENT_USER.nombre || CURRENT_USER.email;
+    const btnSalir = document.getElementById('btn-salir');
+    if (btnSalir) btnSalir.title = 'Sesión de ' + (CURRENT_USER.nombre || CURRENT_USER.email) + ' (' + descRol + '). Salir';
     document.getElementById('user-display-role-sub').innerText = descRol;
 
     aplicarPermisosRolUI();

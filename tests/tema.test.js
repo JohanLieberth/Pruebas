@@ -63,3 +63,31 @@ test('el fondo, la barra y el botón principal usan el tema; no queda el azul an
     assert.deepEqual(lineas, [], `${a} aún usa el azul anterior`);
   });
 });
+
+test('los textos de estado y las insignias sobre el fondo zafiro también cumplen AA', () => {
+  const v = variables();
+  ['peligro-sobre-zafiro', 'exito-sobre-zafiro', 'advertencia-sobre-zafiro', 'secundario-sobre-zafiro'].forEach(t => {
+    assert.ok(v[t], `falta --${t}`);
+    const r = contraste(v[t], v['zafiro']);
+    assert.ok(r >= 4.5, `${t} sobre zafiro: ${r.toFixed(2)}:1`);
+  });
+  assert.match(estilos, /\.app-view \.text-danger\s*{[^}]*var\(--peligro-sobre-zafiro\)/);
+  assert.match(estilos, /\.app-view \.text-success\s*{[^}]*var\(--exito-sobre-zafiro\)/);
+  assert.match(estilos, /\.app-view \.text-secondary\s*{[^}]*var\(--secundario-sobre-zafiro\)/);
+  // Dentro de superficies perla vuelven a los colores de estado normales
+  assert.match(estilos, /\.card \.text-danger[^{]*{[^}]*var\(--peligro\)/);
+  // Insignias claras: texto oscuro aunque estén sobre zafiro
+  assert.match(estilos, /\.badge\.bg-light\s*{[^}]*color:\s*var\(--texto-sobre-perla\)\s*!important/);
+  // Mensaje del spinner sobre la capa oscura
+  assert.match(estilos, /#spinner-overlay[^{]*\.text-primary[^{]*{[^}]*var\(--texto-sobre-zafiro\)/);
+  // texto secundario sobre perla
+  assert.ok(contraste(v['texto-suave-sobre-perla'], v['perla']) >= 4.5);
+  assert.match(estilos, /\.card \.text-secondary[^{]*{[^}]*var\(--texto-suave-sobre-perla\)/);
+});
+
+test('el bloque del usuario en la barra solo aparece en pantallas muy anchas para que la barra no se desborde', () => {
+  const index = fs.readFileSync(path.join(RAIZ, 'Index.html'), 'utf8');
+  assert.match(index, /class="[^"]*usuario-barra[^"]*"/);
+  assert.doesNotMatch(index, /d-xxl-block fs-7/);
+  assert.match(estilos, /@media \(min-width: 1700px\)\s*{[^}]*\.usuario-barra/);
+});

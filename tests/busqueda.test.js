@@ -157,3 +157,14 @@ test('una respuesta vieja no reemplaza los resultados de la búsqueda más recie
   assert.match(txt, /Nuevo/);
   assert.doesNotMatch(txt, /Viejo/);
 });
+
+test('al elegir un resultado o pulsar Escape, una búsqueda pendiente no vuelve a abrir la lista', async () => {
+  const w = cargarApp(OPERADOR, { buscarGlobal: RESULTADOS, listarAcuerdos: [] });
+  const input = await escribir(w, 'obra');
+  input.value = 'obras';
+  input.dispatchEvent(new w.Event('input'));      // queda una búsqueda pendiente
+  tecla(w, input, 'Escape');
+  await esperar(350);
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+  assert.ok(w.document.getElementById('buscador-resultados').classList.contains('d-none'));
+});

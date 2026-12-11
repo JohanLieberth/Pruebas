@@ -799,7 +799,7 @@
     if (!tareas.length) return '';
     return html`
       <div class="grupo-mis-tareas mb-4">
-        <h6 class="fw-bold ${claseTitulo || ''}">${titulo} <span class="badge bg-light text-dark border">${tareas.length}</span></h6>
+        <h6 class="fw-bold ${claseTitulo || ''}">${titulo} <span class="badge insignia-conteo">${tareas.length}</span></h6>
         <div class="list-group shadow-sm">
           ${tareas.map(t => html`
             <a href="#" class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-3" data-id="${t.ID_Acuerdo}"
@@ -1223,6 +1223,9 @@
   }
 
   function cerrarBuscador() {
+    // Cancela la búsqueda pendiente y descarta respuestas en camino: no deben reabrir la lista.
+    clearTimeout(TEMPORIZADOR_BUSQUEDA);
+    SEQ_BUSQUEDA++;
     const input = document.getElementById('buscador-global');
     const lista = document.getElementById('buscador-resultados');
     if (!input || !lista) return;
@@ -1235,8 +1238,8 @@
   /** Busca de inmediato (sin esperar); descarta respuestas de búsquedas anteriores. */
   function buscarAhora(texto) {
     const q = String(texto || '').trim();
-    const seq = ++SEQ_BUSQUEDA;
     if (q.length < 2) { OPCIONES_BUSQUEDA = []; cerrarBuscador(); return; }
+    const seq = ++SEQ_BUSQUEDA;
     API
       .withSuccessHandler(function(r) { if (seq === SEQ_BUSQUEDA) renderizarResultadosBusqueda(r || {}, q); })
       .withFailureHandler(function(err) { if (seq === SEQ_BUSQUEDA) mostrarToast(err.message || 'No se pudo buscar', true); })

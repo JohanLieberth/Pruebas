@@ -117,3 +117,12 @@ test('el botón "Mover a otro plan" solo aparece con permiso; el modal lista des
   assert.ok(w.__llamadas.filter(l => l.accion === 'obtenerAcuerdo').length > antes, 'recarga el detalle');
   sinInyeccion(w);
 });
+
+test('no se puede sacar una tarea de un plan archivado (hay que reactivarlo)', () => {
+  const { sim, tokens, id, origen, destino, colDestino } = escenario();
+  sim.llamar('archivarPlan', [origen, true], tokens.operadorA);
+  assert.throws(() => sim.llamar('moverTareaAPlan', [id, destino, colDestino, ''], tokens.operadorA), /archivado/);
+  assert.throws(() => sim.llamar('moverTareaAPlan', [id, destino, colDestino, ''], tokens.admin), /archivado/);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.admin).acuerdo.ID_Plan, origen);
+  assert.equal(sim.llamar('obtenerAcuerdo', [id], tokens.admin).etiquetas.length, 1, 'no se borraron las etiquetas');
+});

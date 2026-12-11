@@ -131,3 +131,18 @@ test('el detalle abierto desde Acuerdos empieza la ruta en Acuerdos; desde el ta
   assert.ok(w.__llamadas.some(l => l.accion === 'obtenerPlan' && l.args[0] === 'PLN-1'));
   sinInyeccion(w);
 });
+
+test('"Abrir plan" solo trae el plan del proyecto cuando el usuario puede abrirlo', () => {
+  const { sim, tokens } = sistemaConUsuarios();
+  const { idProyecto } = sim.llamar('crearProyecto', [{ nombreProyecto: 'Proyecto Z' }], tokens.admin);
+  const id = crearAcuerdoAdmin(sim, tokens, { idProyecto, responsables: 'lector@ejemplo.com' });
+  const libre = sim.llamar('crearPlan', [{ nombre: 'Libre admin' }], tokens.admin).idPlan;
+  const col = sim.llamar('obtenerPlan', [libre], tokens.admin).columnas[0].ID_Columna;
+  sim.llamar('moverTareaAPlan', [id, libre, col, ''], tokens.admin);   // conserva ID_Proyecto
+  const pr = Array.from(sim.llamar('listarProyectos', [], tokens.lector)).find(p => p.ID_Proyecto === idProyecto);
+  assert.ok(pr, 'el Lector ve el proyecto por su tarea');
+  assert.equal(pr.ID_Plan, '', 'pero no recibe un plan que no puede abrir');
+  const r = JSON.parse(JSON.stringify(sim.llamar('buscarGlobal', ['proyecto z'], tokens.lector)));
+  assert.equal(r.proyectos[0].ID_Plan, '');
+  assert.ok(Array.from(sim.llamar('listarProyectos', [], tokens.admin)).find(p => p.ID_Proyecto === idProyecto).ID_Plan, 'el Administrador sí');
+});

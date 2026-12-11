@@ -1140,6 +1140,8 @@ function tareaMovibleEntrePlanes_(sesion, idAcuerdo) {
   if (sesion.rol !== ROLES.ADMINISTRADOR && ESTATUS_CERRADOS.indexOf(String(tarea.Estatus).trim()) !== -1) {
     throw new Error('La tarea está cerrada; sólo un Administrador puede moverla de plan.');
   }
+  // Igual que moverTarea_: en un plan archivado no se mueven tareas (hay que reactivarlo).
+  exigirPlanActivo_(tabla_(HOJAS.PLANES).buscarPor('ID_Plan', String(tarea.ID_Plan || '').trim()));
   return tarea;
 }
 

@@ -1104,7 +1104,7 @@ function listarProyectos_() {
 
   const proyectos = getSheetData_(HOJAS.PROYECTOS);
   if (sesion.rol === ROLES.ADMINISTRADOR) {
-    return conPlanDeProyecto_(proyectos);
+    return conPlanDeProyecto_(proyectos, sesion);
   }
 
   const minutas = getSheetData_(HOJAS.MINUTAS);
@@ -1145,14 +1145,20 @@ function listarProyectos_() {
     const idP = String(p.ID_Proyecto).trim();
     const esCreador = String(p.Creado_Por).trim().toLowerCase() === sesion.email.toLowerCase();
     return esCreador || idsProyectosConMinuta.has(idP) || idsProyectosConAcuerdo.has(idP);
-  }));
+  }), sesion);
 }
 
-/** Agrega a cada proyecto el ID de su plan (para el botón "Abrir plan"). */
-function conPlanDeProyecto_(proyectos) {
+/**
+ * Agrega a cada proyecto el ID de su plan (para el botón "Abrir plan"), solo si
+ * el usuario puede abrir ese plan: ver un proyecto no da acceso a su plan.
+ */
+function conPlanDeProyecto_(proyectos, sesion) {
   const planes = {};
+  const grupos = tareasVisiblesPorPlan_(sesion);
   tabla_(HOJAS.PLANES).filas().forEach(function (p) {
-    if (String(p.Origen).trim() === 'Proyecto' && String(p.ID_Proyecto || '').trim()) planes[String(p.ID_Proyecto).trim()] = p.ID_Plan;
+    if (String(p.Origen).trim() === 'Proyecto' && String(p.ID_Proyecto || '').trim() && puedeVerPlan_(p, sesion, grupos)) {
+      planes[String(p.ID_Proyecto).trim()] = p.ID_Plan;
+    }
   });
   return proyectos.map(function (p) { return Object.assign({}, p, { ID_Plan: planes[String(p.ID_Proyecto).trim()] || '' }); });
 }
