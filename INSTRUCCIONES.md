@@ -72,6 +72,8 @@ Crea los siguientes 4 archivos en el editor de Apps Script:
 2. **`Index.html`** (Archivo HTML principal)
 3. **`Styles.html`** (Estilos CSS)
 4. **`JavaScript.html`** (Lógica cliente JS)
+5. **`AppIcon.html`** (Logo en base64)
+6. **`OsorioIcon.html`** (Ícono de los últimos 3 lugares, PNG en base64: 1 ícono al antepenúltimo, 2 al penúltimo y 3 al último)
 
 *Nota: La imagen del logo se carga dinámicamente vía Google Drive URL (`https://lh3.googleusercontent.com/d/1jZWkMUZpQ_aYiD6syGStyyLXO-fPOTTR`).*
 
