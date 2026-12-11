@@ -1338,11 +1338,34 @@ function obtenerAcuerdoAutorizado_(sesion, idAcuerdo) {
   return acuerdo;
 }
 
+/**
+ * Agrega a cada acuerdo (ya visible) los datos del planner para la vista global:
+ * nombre y color del plan, columna, proyecto y personas asignadas.
+ */
+function conDatosPlanner_(acuerdos) {
+  const planes = {}, columnas = {}, proyectos = {};
+  tabla_(HOJAS.PLANES).filas().forEach(function (p) { planes[String(p.ID_Plan).trim()] = p; });
+  tabla_(HOJAS.COLUMNAS).filas().forEach(function (c) { columnas[String(c.ID_Columna).trim()] = c; });
+  tabla_(HOJAS.PROYECTOS).filas().forEach(function (p) { proyectos[String(p.ID_Proyecto).trim()] = p; });
+  return acuerdos.map(function (a) {
+    const plan = planes[String(a.ID_Plan || '').trim()];
+    const col = columnas[String(a.ID_Columna || '').trim()];
+    const pr = proyectos[String(a.ID_Proyecto || '').trim()];
+    return Object.assign(a, {
+      NombrePlan: plan ? String(plan.Nombre) : '',
+      ColorPlan: plan ? plan.Color : '',
+      NombreColumna: col ? String(col.Nombre) : '',
+      NombreProyecto: pr ? String(pr.Nombre_Proyecto || '') : '',
+      Asignados: asignadosDe_(a.ID_Acuerdo)
+    });
+  });
+}
+
 function listarAcuerdos_(filtros) {
   const sesion = validarSesion_();
-  let acuerdos = getSheetData_(HOJAS.ACUERDOS).filter(function (a) {
+  let acuerdos = conDatosPlanner_(getSheetData_(HOJAS.ACUERDOS).filter(function (a) {
     return String(a.ID_Acuerdo || '').trim() && esAcuerdoVisible_(a, sesion);
-  }).map(presentarAcuerdo_);
+  }).map(presentarAcuerdo_));
 
   if (filtros) {
     if (filtros.estatus) {

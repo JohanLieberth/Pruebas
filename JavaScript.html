@@ -1588,8 +1588,9 @@
       .withSuccessHandler(function(acuerdos) {
         hideSpinner();
         GLOBAL_ACUERDOS = acuerdos;
-        if (typeof aplicarFiltroTextoAcuerdos === 'function' && aplicarFiltroTextoAcuerdos()) filtrarAcuerdos();
-        else renderizarTablaAcuerdos(acuerdos);
+        poblarFiltrosDinamicosAcuerdos(acuerdos);
+        if (typeof aplicarFiltroTextoAcuerdos === 'function') aplicarFiltroTextoAcuerdos();
+        filtrarAcuerdos();
       })
       .withFailureHandler(function(err) {
         hideSpinner();
@@ -1682,7 +1683,8 @@
     tbody.innerHTML = '';
 
     if (acuerdos.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">No hay acuerdos registrados</td></tr>';
+      const hayDatos = (GLOBAL_ACUERDOS || []).length > 0;
+      tbody.innerHTML = html`<tr><td colspan="10" class="text-center text-muted py-4">${hayDatos ? 'Ningún acuerdo coincide con los filtros.' : 'No hay acuerdos registrados'}</td></tr>`;
       return;
     }
 
@@ -1690,11 +1692,12 @@
 
     acuerdos.forEach(a => {
       const tr = document.createElement('tr');
+      tr.dataset.id = a.ID_Acuerdo;
 
       const fechaCorta = formatearSoloFecha(a.Fecha_Límite);
       let semaforoClass = '';
       if (a.Estatus === 'Pendiente' || a.Estatus === 'En Proceso') {
-        if (fechaCorta < hoyStr) semaforoClass = 'semaforo-vencido';
+        if (fechaCorta && fechaCorta < hoyStr) semaforoClass = 'semaforo-vencido';
         else if (fechaCorta === hoyStr) semaforoClass = 'semaforo-por-vencer';
         else semaforoClass = 'semaforo-en-tiempo';
       }
@@ -1703,38 +1706,50 @@
       let prioBadge = 'bg-secondary';
       if (a.Prioridad === 'Alta') prioBadge = 'bg-danger';
       else if (a.Prioridad === 'Media') prioBadge = 'bg-warning text-dark';
-      else if (a.Prioridad === 'Baja') prioBadge = 'bg-info text-dark';
+      else if (a.Prioridad === 'Baja') prioBadge = 'bg-info';
 
       const estBadge = obtenerBadgeClassEstatus(a.Estatus);
-      const descSubJef = `Sub: ${a.Subdirección_Asignada || 'N/A'}${a.Jefaturas_Asignadas ? ' | Jef: ' + a.Jefaturas_Asignadas : ''}`;
+      const descripcion = String(a.Descripción_Acuerdo || '');
+      const titulo = a.Título || descripcion.substring(0, 60);
+      const asignados = a.Asignados || [];
+      const subJef = `Sub: ${a.Subdirección_Asignada || 'N/A'}${a.Jefaturas_Asignadas ? ' | Jef: ' + a.Jefaturas_Asignadas : ''}`;
 
       tr.innerHTML = html`
-        <td class="fw-bold"><a href="#" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)}); return false;">${a.ID_Acuerdo}</a></td>
-        <td class="small text-muted">${a.ID_Proyecto || '-'}</td>
-        <td class="small">${a.Folio_Minuta ? html`<span class="text-primary fw-semibold">${a.Folio_Minuta}</span>` : crudo('<span class="text-muted">Individual</span>')}</td>
-        <td class="small">${a.Tipo}</td>
-        <td class="small fw-medium">${a.Descripción_Acuerdo.substring(0, 50)}${a.Descripción_Acuerdo.length > 50 ? '...' : ''}</td>
+        <td class="text-nowrap">
+          <a href="#" class="fw-bold" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)}); return false;">${a.ID_Acuerdo}</a>
+          <div class="small text-muted">${a.Folio_Minuta || 'Individual'}</div>
+        </td>
+        <td class="small" style="max-width: 280px;">
+          <div class="fw-semibold text-break">${titulo}</div>
+          ${descripcion && descripcion !== titulo ? html`<div class="text-muted text-truncate" title="${descripcion}">${descripcion.substring(0, 70)}${descripcion.length > 70 ? '…' : ''}</div>` : ''}
+          <div class="text-muted text-truncate" title="${subJef}">${a.NombreProyecto ? html`<i class="bi bi-folder2-open me-1"></i>${a.NombreProyecto} · ` : ''}${a.Subdirección_Asignada || ''}</div>
+        </td>
+        <td class="small">${a.ID_Plan && a.NombrePlan ? html`<a href="#" class="enlace-plan d-inline-flex align-items-center gap-1 text-break" data-id-plan="${a.ID_Plan}" title="Abrir el tablero del plan"><span class="punto-color flex-shrink-0" style="background:${colorSeguro(a.ColorPlan)}"></span>${a.NombrePlan}</a>` : html`<span class="text-muted">Sin plan</span>`}</td>
+        <td class="small">${a.NombreColumna || ''}</td>
+        <td class="small text-nowrap">${asignados.length
+          ? html`${asignados.slice(0, 3).map(c => html`<span class="iniciales" title="${c}">${iniciales(c)}</span>`)}${asignados.length > 3 ? html`<span class="text-muted ms-1">+${asignados.length - 3}</span>` : ''}`
+          : html`<span class="text-muted" title="${a.Responsables || ''}">${a.Responsables ? String(a.Responsables).substring(0, 30) : '—'}</span>`}</td>
         <td><span class="badge ${prioBadge}">${a.Prioridad}</span></td>
-        <td class="small text-truncate" style="max-width: 160px;" title="${descSubJef}">${descSubJef}</td>
-        <td class="small text-truncate" style="max-width: 140px;">${a.Responsables}</td>
-        <td class="small fw-bold">${fechaCorta}</td>
-        <td>${barraAvance(a.Avance, a.Estatus)}</td>
         <td><span class="badge ${estBadge}">${a.Estatus}</span></td>
-        <td class="text-end">
-          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)})" title="Ver Detalle">
+        <td>${barraAvance(a.Avance, a.Estatus)}</td>
+        <td class="small fw-bold text-nowrap">${fechaCorta || html`<span class="text-muted fw-normal">Sin fecha</span>`}</td>
+        <td class="text-end text-nowrap">
+          <button class="btn btn-outline-info btn-sm rounded-circle me-1" onclick="navegarA('detalle-acuerdo', ${js(a.ID_Acuerdo)})" title="Ver detalle" aria-label="${'Ver detalle de ' + a.ID_Acuerdo}">
             <i class="bi bi-eye"></i>
           </button>
           ${(CURRENT_USER.rol === 'Operador' || CURRENT_USER.rol === 'Jefatura') ? html`
-            <button class="btn btn-outline-warning btn-sm rounded-circle" onclick="abrirModalCambiarEstatusOperador(${js(a.ID_Acuerdo)}, ${js(a.Estatus)}, ${js(a.Jefaturas_Asignadas || '')}, ${js(a.Subdirección_Asignada || '')})" title="Cambiar Estatus / Asignar">
+            <button class="btn btn-outline-warning btn-sm rounded-circle" onclick="abrirModalCambiarEstatusOperador(${js(a.ID_Acuerdo)}, ${js(a.Estatus)}, ${js(a.Jefaturas_Asignadas || '')}, ${js(a.Subdirección_Asignada || '')})" title="Cambiar Estatus / Asignar" aria-label="${'Cambiar estatus de ' + a.ID_Acuerdo}">
               <i class="bi bi-arrow-repeat"></i>
             </button>
           ` : (CURRENT_USER.rol === 'Administrador' ? html`
-            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarAcuerdo(${js(a.ID_Acuerdo)})" title="Editar">
+            <button class="btn btn-outline-primary btn-sm rounded-circle" onclick="abrirModalEditarAcuerdo(${js(a.ID_Acuerdo)})" title="Editar" aria-label="${'Editar ' + a.ID_Acuerdo}">
               <i class="bi bi-pencil"></i>
             </button>
           ` : '')}
         </td>
       `;
+      const enlacePlan = tr.querySelector('a.enlace-plan');
+      if (enlacePlan) enlacePlan.addEventListener('click', ev => { ev.preventDefault(); navegarA('plan', enlacePlan.dataset.idPlan); });
       tbody.appendChild(tr);
     });
   }
@@ -1836,32 +1851,76 @@
       .actualizarAcuerdo(idA, data);
   }
 
-  function filtrarAcuerdos() {
-    const q = document.getElementById('filtro-acuerdo-busqueda').value.toLowerCase();
-    const est = document.getElementById('filtro-acuerdo-estatus').value;
-    const prio = document.getElementById('filtro-acuerdo-prioridad').value;
-    const sub = document.getElementById('filtro-acuerdo-subdireccion').value;
-    const jef = document.getElementById('filtro-acuerdo-jefatura').value;
+  const FILTROS_ACUERDOS_IDS = {
+    texto: 'filtro-acuerdo-busqueda', idPlan: 'filtro-acuerdo-plan', idProyecto: 'filtro-acuerdo-proyecto',
+    asignado: 'filtro-acuerdo-asignado', estatus: 'filtro-acuerdo-estatus', prioridad: 'filtro-acuerdo-prioridad',
+    subdireccion: 'filtro-acuerdo-subdireccion', jefatura: 'filtro-acuerdo-jefatura', vencimiento: 'filtro-acuerdo-vencimiento'
+  };
 
-    const filtrados = GLOBAL_ACUERDOS.filter(a => {
-      const matchQ = !q || a.ID_Acuerdo.toLowerCase().includes(q) || a.Descripción_Acuerdo.toLowerCase().includes(q) || a.Responsables.toLowerCase().includes(q);
-      const matchEst = !est || a.Estatus === est;
-      const matchPrio = !prio || a.Prioridad === prio;
-      const matchSub = !sub || (a.Subdirección_Asignada && a.Subdirección_Asignada.toLowerCase().includes(sub.toLowerCase()));
-      const matchJef = !jef || (a.Jefaturas_Asignadas && a.Jefaturas_Asignadas.toLowerCase().includes(jef.toLowerCase()));
-      return matchQ && matchEst && matchPrio && matchSub && matchJef;
+  /**
+   * Filtra los acuerdos de la vista global (conserva el orden del servidor).
+   * idProyecto/asignado aceptan '__sin__' (sin proyecto / sin asignar).
+   */
+  function filtrarAcuerdosGlobal(acuerdos, filtros, hoyISO) {
+    const f = filtros || {};
+    const q = normalizarTexto(f.texto);
+    const contiene = (lista, valor) => String(lista || '').split(',').map(x => x.trim().toLowerCase()).includes(String(valor).trim().toLowerCase());
+    return (acuerdos || []).filter(a => {
+      const asignados = a.Asignados || [];
+      if (q && ![a.ID_Acuerdo, a.Folio_Minuta, a.Título, a.Descripción_Acuerdo, a.Responsables, a.NombrePlan, a.NombreProyecto, asignados.join(' ')]
+        .some(v => normalizarTexto(v).includes(q))) return false;
+      if (f.idPlan && a.ID_Plan !== f.idPlan) return false;
+      if (f.idProyecto === '__sin__' ? !!a.ID_Proyecto : (f.idProyecto && a.ID_Proyecto !== f.idProyecto)) return false;
+      if (f.asignado === '__sin__' ? asignados.length > 0 : (f.asignado && !asignados.includes(f.asignado))) return false;
+      if (f.estatus && a.Estatus !== f.estatus) return false;
+      if (f.prioridad && a.Prioridad !== f.prioridad) return false;
+      if (f.subdireccion && !contiene(a.Subdirección_Asignada, f.subdireccion)) return false;
+      if (f.jefatura && !contiene(a.Jefaturas_Asignadas, f.jefatura)) return false;
+      return cumpleVencimiento(a, f.vencimiento, hoyISO);
     });
+  }
 
+  /** Opciones de Plan, Proyecto y Persona a partir de los datos; descarta selecciones que ya no existen. */
+  function poblarFiltrosDinamicosAcuerdos(acuerdos) {
+    const llenar = (id, pares, primera, conSin) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      const actual = sel.value;
+      const valores = pares.map(p => p[0]).concat(conSin ? ['__sin__'] : []);
+      sel.innerHTML = html`<option value="">${primera}</option>${conSin ? html`<option value="__sin__">${conSin}</option>` : ''}${pares.map(p => html`<option value="${p[0]}">${p[1]}</option>`)}`;
+      sel.value = valores.includes(actual) ? actual : '';
+    };
+    const unicos = (lista, clave, nombre) => {
+      const m = new Map();
+      lista.forEach(a => { if (a[clave] && !m.has(a[clave])) m.set(a[clave], a[nombre] || a[clave]); });
+      return Array.from(m.entries()).sort((x, y) => String(x[1]).localeCompare(String(y[1]), 'es'));
+    };
+    llenar('filtro-acuerdo-plan', unicos(acuerdos, 'ID_Plan', 'NombrePlan'), '-- Todos --');
+    llenar('filtro-acuerdo-proyecto', unicos(acuerdos, 'ID_Proyecto', 'NombreProyecto'), '-- Todos --', 'Sin proyecto');
+    const personas = new Set();
+    acuerdos.forEach(a => (a.Asignados || []).forEach(c => personas.add(c)));
+    llenar('filtro-acuerdo-asignado', Array.from(personas).sort().map(c => [c, nombrePersonaUI(c)]), '-- Todas --', 'Sin asignar');
+  }
+
+  function leerFiltrosAcuerdos() {
+    const f = {};
+    Object.keys(FILTROS_ACUERDOS_IDS).forEach(k => {
+      const el = document.getElementById(FILTROS_ACUERDOS_IDS[k]);
+      f[k] = el ? el.value : '';
+    });
+    return f;
+  }
+
+  function filtrarAcuerdos() {
+    const filtrados = filtrarAcuerdosGlobal(GLOBAL_ACUERDOS, leerFiltrosAcuerdos(), hoyLocalISO());
+    const conteo = document.getElementById('acuerdos-conteo');
+    if (conteo) conteo.textContent = `${filtrados.length} de ${(GLOBAL_ACUERDOS || []).length} acuerdos`;
     renderizarTablaAcuerdos(filtrados);
   }
 
   function limpiarFiltrosAcuerdo() {
-    document.getElementById('filtro-acuerdo-busqueda').value = '';
-    document.getElementById('filtro-acuerdo-estatus').value = '';
-    document.getElementById('filtro-acuerdo-prioridad').value = '';
-    document.getElementById('filtro-acuerdo-subdireccion').value = '';
-    document.getElementById('filtro-acuerdo-jefatura').value = '';
-    renderizarTablaAcuerdos(GLOBAL_ACUERDOS);
+    Object.values(FILTROS_ACUERDOS_IDS).forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    filtrarAcuerdos();
   }
 
   function poblarResponsablesAcuerdoIndividual(responsablesSeleccionados = []) {

@@ -2,49 +2,64 @@
 <div id="view-acuerdos" class="app-view d-none">
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-      <h3 class="fw-bold mb-1"><i class="bi bi-list-check text-primary me-2"></i>Gestión de Acuerdos</h3>
-      <p class="text-muted small mb-0">Control general de acuerdos derivados de minutas e individuales</p>
+      <h3 class="fw-bold mb-1"><i class="bi bi-list-check text-primary me-2"></i>Acuerdos y tareas</h3>
+      <p class="text-muted small mb-0">Todas las tareas que usted puede ver, de todos los planes</p>
     </div>
     <button class="btn btn-primary-custom rounded-pill px-3 sol-creador-admin" onclick="abrirModalNuevoAcuerdoInd();">
       <i class="bi bi-plus-lg me-1"></i> Acuerdo Individual
     </button>
   </div>
 
-  <!-- Filtros Avanzados -->
-  <div class="card border-0 shadow-sm rounded-3 mb-4">
+  <!-- Filtros -->
+  <div class="card border-0 shadow-sm rounded-3 mb-3">
     <div class="card-body">
-      <div class="row g-3">
-        <div class="col-12 col-md-2">
-          <label class="form-label small fw-semibold">Buscar por palabra</label>
-          <input type="text" class="form-control form-control-sm" id="filtro-acuerdo-busqueda" placeholder="ID, descripción, persona..." onkeyup="filtrarAcuerdos();">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-4 col-xl-3">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-busqueda">Buscar</label>
+          <input type="search" class="form-control form-control-sm" id="filtro-acuerdo-busqueda" placeholder="ID, folio, título, plan, persona..." oninput="filtrarAcuerdos();">
         </div>
-        <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold">Estatus</label>
-          <select class="form-select form-select-sm" id="filtro-acuerdo-estatus" onchange="filtrarAcuerdos();">
-            <option value="">-- Todos --</option>
+        <div class="col-6 col-md-4 col-xl-2">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-plan">Plan</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-plan" onchange="filtrarAcuerdos();"><option value="">-- Todos --</option></select>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-proyecto">Proyecto</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-proyecto" onchange="filtrarAcuerdos();"><option value="">-- Todos --</option></select>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-asignado">Persona</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-asignado" onchange="filtrarAcuerdos();"><option value="">-- Todas --</option></select>
+        </div>
+        <div class="col-6 col-md-4 col-xl-3">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-vencimiento">Vencimiento</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-vencimiento" onchange="filtrarAcuerdos();">
+            <option value="">Cualquier fecha</option>
+            <option value="vencidas">Vencidas</option>
+            <option value="hoy">Vencen hoy</option>
+            <option value="semana">Próximos 7 días</option>
+            <option value="sinfecha">Sin fecha</option>
           </select>
         </div>
-        <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold">Prioridad</label>
-          <select class="form-select form-select-sm" id="filtro-acuerdo-prioridad" onchange="filtrarAcuerdos();">
-            <option value="">-- Todas --</option>
-          </select>
+        <div class="col-6 col-md-3 col-xl-2">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-estatus">Estatus</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-estatus" onchange="filtrarAcuerdos();"><option value="">-- Todos --</option></select>
         </div>
-        <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold">Subdirección</label>
-          <select class="form-select form-select-sm" id="filtro-acuerdo-subdireccion" onchange="filtrarAcuerdos();">
-            <option value="">-- Todas --</option>
-          </select>
+        <div class="col-6 col-md-3 col-xl-2">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-prioridad">Prioridad</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-prioridad" onchange="filtrarAcuerdos();"><option value="">-- Todas --</option></select>
         </div>
-        <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold">Jefatura / Depto</label>
-          <select class="form-select form-select-sm" id="filtro-acuerdo-jefatura" onchange="filtrarAcuerdos();">
-            <option value="">-- Todas --</option>
-          </select>
+        <div class="col-6 col-md-3 col-xl-3">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-subdireccion">Subdirección</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-subdireccion" onchange="filtrarAcuerdos();"><option value="">-- Todas --</option></select>
         </div>
-        <div class="col-12 col-md-2 d-flex align-items-end">
-          <button class="btn btn-outline-secondary btn-sm w-100" onclick="limpiarFiltrosAcuerdo();">
-            <i class="bi bi-x-circle me-1"></i> Limpiar Filtros
+        <div class="col-6 col-md-3 col-xl-3">
+          <label class="form-label small fw-semibold" for="filtro-acuerdo-jefatura">Jefatura / Depto</label>
+          <select class="form-select form-select-sm" id="filtro-acuerdo-jefatura" onchange="filtrarAcuerdos();"><option value="">-- Todas --</option></select>
+        </div>
+        <div class="col-12 col-xl-2 d-flex flex-column align-items-xl-end gap-1">
+          <span class="small text-muted" id="acuerdos-conteo" aria-live="polite"></span>
+          <button type="button" class="btn btn-outline-secondary btn-sm w-100" data-limpiar-filtros onclick="limpiarFiltrosAcuerdo();">
+            <i class="bi bi-x-circle me-1"></i> Limpiar filtros
           </button>
         </div>
       </div>
@@ -58,18 +73,16 @@
         <table class="table table-hover align-middle" id="tabla-acuerdos">
           <thead>
             <tr>
-              <th>ID Acuerdo</th>
-              <th>Proyecto</th>
-              <th>Folio / Origen</th>
-              <th>Tipo</th>
-              <th>Descripción</th>
-              <th>Prioridad</th>
-              <th>Subdirecciones / Jefaturas</th>
-              <th>Responsables</th>
-              <th>Fecha Límite</th>
-              <th>Avance</th>
-              <th>Estatus</th>
-              <th class="text-end">Acciones</th>
+              <th scope="col">ID / Folio</th>
+              <th scope="col">Título</th>
+              <th scope="col">Plan</th>
+              <th scope="col">Columna</th>
+              <th scope="col">Asignados</th>
+              <th scope="col">Prioridad</th>
+              <th scope="col">Estatus</th>
+              <th scope="col" style="min-width: 110px;">Avance</th>
+              <th scope="col">Fecha límite</th>
+              <th scope="col" class="text-end">Acciones</th>
             </tr>
           </thead>
           <tbody>

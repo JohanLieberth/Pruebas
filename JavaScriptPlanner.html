@@ -839,6 +839,19 @@
     return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
   }
 
+  /** ¿La tarea cumple el filtro de vencimiento? ('' | vencidas | hoy | semana | sinfecha; solo abiertas salvo sinfecha) */
+  function cumpleVencimiento(t, vencimiento, hoyISO) {
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    const abierta = !ESTATUS_CERRADOS_UI.includes(t.Estatus);
+    switch (vencimiento) {
+      case 'vencidas': return abierta && !!fecha && fecha < hoyISO;
+      case 'hoy': return abierta && fecha === hoyISO;
+      case 'semana': return abierta && !!fecha && fecha >= hoyISO && fecha <= sumarDiasISO(hoyISO, 7);
+      case 'sinfecha': return !fecha;
+      default: return true;
+    }
+  }
+
   /**
    * Filtra y ordena las tareas del plan (por fecha ascendente, sin fecha al final).
    * filtros: {texto, idEtiqueta, asignado ('__sin__' = sin asignar), estatus,
@@ -847,23 +860,14 @@
   function filtrarTareasPlan(tareas, filtros, hoyISO) {
     const f = filtros || {};
     const texto = String(f.texto || '').trim().toLowerCase();
-    const limiteSemana = sumarDiasISO(hoyISO, 7);
     return (tareas || []).filter(t => {
-      const fecha = formatearSoloFecha(t.Fecha_Límite);
-      const abierta = !ESTATUS_CERRADOS_UI.includes(t.Estatus);
       const asignados = t.Asignados || [];
       if (texto && !(String(t.Título || '') + ' ' + String(t.Descripción || '')).toLowerCase().includes(texto)) return false;
       if (f.idEtiqueta && !(t.Etiquetas || []).some(e => e.ID_Etiqueta === f.idEtiqueta)) return false;
       if (f.asignado === '__sin__' && asignados.length) return false;
       if (f.asignado && f.asignado !== '__sin__' && !asignados.includes(f.asignado)) return false;
       if (f.estatus && t.Estatus !== f.estatus) return false;
-      switch (f.vencimiento) {
-        case 'vencidas': return abierta && !!fecha && fecha < hoyISO;
-        case 'hoy': return abierta && fecha === hoyISO;
-        case 'semana': return abierta && !!fecha && fecha >= hoyISO && fecha <= limiteSemana;
-        case 'sinfecha': return !fecha;
-        default: return true;
-      }
+      return cumpleVencimiento(t, f.vencimiento, hoyISO);
     }).sort((a, b) => {
       const fa = formatearSoloFecha(a.Fecha_Límite), fb = formatearSoloFecha(b.Fecha_Límite);
       if (fa === fb) return String(a.Título || '').localeCompare(String(b.Título || ''));
