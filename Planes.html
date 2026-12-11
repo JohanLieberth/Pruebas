@@ -1,0 +1,62 @@
+<!-- PLANES.HTML -->
+<div id="view-planes" class="app-view d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-kanban text-primary me-2"></i>Planes</h3>
+      <p class="text-muted small mb-0">Tableros de trabajo por proyecto o por área</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <input type="search" class="form-control form-control-sm" id="planes-filtro" style="max-width: 240px;" placeholder="Filtrar por nombre o proyecto..." aria-label="Filtrar planes por nombre o proyecto">
+      <div class="form-check form-switch mb-0 me-2">
+        <input class="form-check-input" type="checkbox" id="planes-mostrar-archivados" onchange="cargarPlanes();">
+        <label class="form-check-label small" for="planes-mostrar-archivados">Mostrar archivados</label>
+      </div>
+      <button class="btn btn-primary-custom btn-sm rounded-pill px-3 sol-creador-admin" id="btn-nuevo-plan" onclick="abrirModalPlan();">
+        <i class="bi bi-plus-lg me-1"></i> Nuevo plan
+      </button>
+    </div>
+  </div>
+  <div id="contenedor-planes">
+    <h5 class="fw-bold mb-3"><i class="bi bi-folder2-open me-2"></i>Planes de proyectos <span class="badge insignia-conteo ms-1" id="planes-de-proyecto-conteo">0</span></h5>
+    <div class="row g-3 mb-4" id="planes-de-proyecto"></div>
+    <h5 class="fw-bold mb-3"><i class="bi bi-kanban me-2"></i>Otros planes <span class="badge insignia-conteo ms-1" id="planes-otros-conteo">0</span></h5>
+    <div class="row g-3" id="planes-otros"></div>
+  </div>
+</div>
+
+<!-- Modal Plan (nuevo / editar) -->
+<div class="modal fade" id="modalPlan" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary-custom text-white">
+        <h5 class="modal-title fw-bold" id="modalPlanTitle">Nuevo plan</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <form id="form-plan" onsubmit="event.preventDefault(); guardarPlanModal();">
+        <div class="modal-body">
+          <input type="hidden" id="plan-id">
+          <div class="mb-3">
+            <label for="plan-nombre" class="form-label fw-semibold">Nombre *</label>
+            <input type="text" class="form-control" id="plan-nombre" maxlength="100" required>
+          </div>
+          <div class="mb-3">
+            <label for="plan-descripcion" class="form-label fw-semibold">Descripción</label>
+            <textarea class="form-control" id="plan-descripcion" rows="2" maxlength="1000"></textarea>
+          </div>
+          <div class="mb-3">
+            <span class="form-label fw-semibold d-block">Color</span>
+            <div class="d-flex flex-wrap gap-2" id="plan-paleta"></div>
+          </div>
+          <div class="form-check d-none" id="plan-vincular-contenedor">
+            <input class="form-check-input" type="checkbox" id="plan-vincular-proyecto">
+            <label class="form-check-label small" for="plan-vincular-proyecto">Vincular a un proyecto nuevo (para registrar minutas)</label>
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary-custom rounded-pill px-4">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

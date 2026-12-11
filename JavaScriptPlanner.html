@@ -1,0 +1,1368 @@
+<!-- JAVASCRIPTPLANNER.HTML -->
+<script>
+  // ==========================================
+  // PLANNER: planes, tablero y mis tareas
+  // Usa html`...`, js(), esc(), crudo(), API, mostrarToast, navegarA de JavaScript.html
+  // ==========================================
+  const PALETA_COLORES_UI = ['#2b4c7e', '#198754', '#0d6efd', '#6f42c1', '#d63384', '#fd7e14', '#ffc107', '#20c997'];
+  let PLAN_ACTUAL = null;
+  let PERSONAS_CACHE = null;
+
+  function vistaInicioPorRol(rol) {
+    return (rol === 'Operador' || rol === 'Jefatura') ? 'mis-tareas' : 'planes';
+  }
+
+  function colorSeguro(color) {
+    return PALETA_COLORES_UI.includes(color) ? color : PALETA_COLORES_UI[0];
+  }
+
+  // ---------- PLANES ----------
+  function cargarPlanes() {
+    const incluir = !!(document.getElementById('planes-mostrar-archivados') || {}).checked;
+    showSpinner('Cargando planes...');
+    API
+      .withSuccessHandler(function(planes) { hideSpinner(); renderizarPlanes(planes || []); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar planes', true); })
+      .listarPlanes({ incluirArchivados: incluir });
+  }
+
+  function puedeEditarPlanUI(p) {
+    return CURRENT_USER.rol === 'Administrador' || (p.rol === 'Propietario' && CURRENT_USER.rol !== 'Lector');
+  }
+
+  /** Texto sin acentos y en minúsculas, para comparar búsquedas. */
+  function normalizarTexto(v) {
+    return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  /** Separa los planes en {deProyecto, otros} y filtra por nombre del plan o del proyecto. */
+  function agruparPlanes(planes, texto) {
+    const q = normalizarTexto(texto);
+    const visibles = (planes || []).filter(p => !q || normalizarTexto(p.Nombre).includes(q) || normalizarTexto(p.NombreProyecto).includes(q));
+    return {
+      deProyecto: visibles.filter(p => p.Origen === 'Proyecto'),
+      otros: visibles.filter(p => p.Origen !== 'Proyecto')
+    };
+  }
+
+  function htmlTarjetaPlan(p) {
+    const pct = p.totalTareas ? Math.round((p.cumplidas * 100) / p.totalTareas) : 0;
+    const archivado = p.Estatus === 'Archivado';
+    return html`
+        <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+          <div class="card tarjeta-plan h-100 border-0 shadow-sm" style="border-left: 6px solid ${colorSeguro(p.Color)} !important;">
+            <div class="card-body d-flex flex-column">
+              <div class="d-flex justify-content-between align-items-start mb-1">
+                <h6 class="fw-bold mb-0 text-break">${p.Nombre}</h6>
+                ${archivado ? crudo('<span class="badge bg-secondary">Archivado</span>') : ''}
+              </div>
+              ${p.Origen === 'Proyecto' ? html`<div class="small mb-1"><span class="badge insignia-proyecto"><i class="bi bi-folder2-open me-1"></i>Proyecto</span> <span class="text-muted text-break">${p.NombreProyecto || ''}</span></div>` : ''}
+              <p class="text-muted small mb-2 text-break">${p.Descripción || ''}</p>
+              <div class="progress mb-2" style="height: 8px;" title="${pct}% cumplidas">
+                <div class="progress-bar bg-success" style="width: ${pct}%"></div>
+              </div>
+              <div class="d-flex justify-content-between small mb-3">
+                <span>${pct}% cumplidas · ${p.totalTareas} tareas</span>
+                ${p.vencidas ? html`<span class="text-danger fw-semibold">${p.vencidas} vencidas</span>` : ''}
+              </div>
+              <div class="mt-auto d-flex gap-2">
+                <button class="btn btn-primary-custom btn-sm rounded-pill px-3 btn-abrir-plan" onclick="navegarA('plan', ${js(p.ID_Plan)})">Abrir</button>
+                ${puedeEditarPlanUI(p) ? html`
+                  <button class="btn btn-outline-primary btn-sm rounded-circle btn-editar-plan" title="Editar" onclick="abrirModalPlan(${js(p.ID_Plan)})"><i class="bi bi-pencil"></i></button>
+                  ${p.Origen === 'Sistema' ? '' : html`<button class="btn btn-outline-secondary btn-sm rounded-circle" title="${archivado ? 'Reactivar' : 'Archivar'}" onclick="archivarPlanUI(${js(p.ID_Plan)}, ${archivado ? crudo('false') : crudo('true')})"><i class="bi ${archivado ? 'bi-box-arrow-up' : 'bi-archive'}"></i></button>`}
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        </div>`;
+  }
+
+  function renderizarPlanes(planes) {
+    window.__PLANES_LISTADOS = planes;
+    const filtro = document.getElementById('planes-filtro');
+    if (filtro && !filtro.dataset.enlazado) {
+      filtro.dataset.enlazado = '1';
+      filtro.addEventListener('input', () => renderizarPlanes(window.__PLANES_LISTADOS || []));
+    }
+    const g = agruparPlanes(planes, filtro ? filtro.value : '');
+    const seccion = (id, lista, vacio) => {
+      document.getElementById(id + '-conteo').textContent = lista.length;
+      document.getElementById(id).innerHTML = lista.length
+        ? html`${lista.map(htmlTarjetaPlan)}`
+        : html`<div class="col-12 text-muted small">${vacio}</div>`;
+    };
+    const hayFiltro = filtro && filtro.value.trim();
+    seccion('planes-de-proyecto', g.deProyecto, hayFiltro ? 'Ningún plan de proyecto coincide.' : 'No hay planes de proyecto.');
+    seccion('planes-otros', g.otros, hayFiltro ? 'Ningún otro plan coincide.' : 'No hay otros planes.');
+  }
+
+  function poblarPaleta(seleccionado) {
+    const cont = document.getElementById('plan-paleta');
+    cont.innerHTML = html`${PALETA_COLORES_UI.map((c, i) => html`
+      <label class="opcion-color" title="${c}">
+        <input type="radio" name="plan-color" value="${c}" ${c === (seleccionado || PALETA_COLORES_UI[0]) ? crudo('checked') : ''} class="visually-hidden">
+        <span class="muestra-color" style="background:${c}"></span>
+      </label>`)}`;
+  }
+
+  function abrirModalPlan(idPlan) {
+    const p = idPlan ? (window.__PLANES_LISTADOS || []).find(x => x.ID_Plan === idPlan) : null;
+    document.getElementById('plan-id').value = p ? p.ID_Plan : '';
+    document.getElementById('plan-nombre').value = p ? p.Nombre : '';
+    document.getElementById('plan-descripcion').value = p ? (p.Descripción || '') : '';
+    document.getElementById('modalPlanTitle').innerText = p ? 'Editar plan' : 'Nuevo plan';
+    poblarPaleta(p ? p.Color : null);
+    const vincular = document.getElementById('plan-vincular-contenedor');
+    vincular.classList.toggle('d-none', !!p || CURRENT_USER.rol !== 'Administrador');
+    document.getElementById('plan-vincular-proyecto').checked = false;
+    new bootstrap.Modal(document.getElementById('modalPlan')).show();
+  }
+
+  function guardarPlanModal() {
+    const id = document.getElementById('plan-id').value;
+    const sel = document.querySelector('input[name="plan-color"]:checked');
+    const datos = {
+      nombre: document.getElementById('plan-nombre').value.trim(),
+      descripcion: document.getElementById('plan-descripcion').value.trim(),
+      color: sel ? sel.value : PALETA_COLORES_UI[0]
+    };
+    const cerrar = function(res) {
+      hideSpinner();
+      const inst = bootstrap.Modal.getInstance(document.getElementById('modalPlan'));
+      if (inst) inst.hide();
+      mostrarToast((res && res.message) || 'Plan guardado');
+      cargarPlanes();
+    };
+    const fallo = function(err) { hideSpinner(); mostrarToast(err.message || 'Error al guardar el plan', true); };
+    showSpinner('Guardando plan...');
+
+    if (id) {
+      API.withSuccessHandler(cerrar).withFailureHandler(fallo).actualizarPlan(id, datos);
+    } else if (document.getElementById('plan-vincular-proyecto').checked) {
+      // El plan de proyecto se crea junto con el proyecto; luego se le aplica el color.
+      API.withSuccessHandler(function(r) {
+        API.withSuccessHandler(function(planes) {
+          const plan = (planes || []).find(x => x.ID_Proyecto === r.idProyecto);
+          if (plan && datos.color !== PALETA_COLORES_UI[0]) {
+            API.withSuccessHandler(cerrar).withFailureHandler(fallo).actualizarPlan(plan.ID_Plan, { color: datos.color });
+          } else {
+            cerrar(r);
+          }
+        }).withFailureHandler(fallo).listarPlanes({});
+      }).withFailureHandler(fallo).crearProyecto({ nombreProyecto: datos.nombre, descripcion: datos.descripcion });
+    } else {
+      API.withSuccessHandler(cerrar).withFailureHandler(fallo).crearPlan(datos);
+    }
+  }
+
+  function archivarPlanUI(idPlan, archivar) {
+    if (archivar && !confirm('¿Archivar este plan? Dejará de mostrarse en la lista.')) return;
+    showSpinner(archivar ? 'Archivando...' : 'Reactivando...');
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); mostrarToast(r.message); cargarPlanes(); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error', true); })
+      .archivarPlan(idPlan, archivar);
+  }
+
+  // ---------- PESTAÑAS DEL PLAN ----------
+  const VISTAS_PLAN = ['tablero', 'lista', 'calendario', 'graficos'];
+  let VISTA_PLAN = 'tablero';
+
+  /** Muestra la pestaña indicada y la dibuja desde PLAN_ACTUAL (sin ir al servidor). */
+  function cambiarVistaPlan(vista) {
+    VISTA_PLAN = VISTAS_PLAN.includes(vista) ? vista : 'tablero';
+    renderizarVistaPlanActual();
+  }
+
+  function renderizarVistaPlanActual() {
+    document.querySelectorAll('#plan-pestanas [role="tab"]').forEach(b => {
+      const activa = b.dataset.vista === VISTA_PLAN;
+      b.classList.toggle('active', activa);
+      b.setAttribute('aria-selected', activa ? 'true' : 'false');
+    });
+    VISTAS_PLAN.forEach(v => document.getElementById('plan-vista-' + v).classList.toggle('d-none', v !== VISTA_PLAN));
+    if (VISTA_PLAN !== 'graficos' && typeof destruirGraficasPlan === 'function') destruirGraficasPlan();
+    if (!PLAN_ACTUAL) return;
+    if (VISTA_PLAN === 'lista' && typeof renderizarListaPlan === 'function') renderizarListaPlan();
+    if (VISTA_PLAN === 'calendario' && typeof renderizarCalendarioPlan === 'function') renderizarCalendarioPlan();
+    if (VISTA_PLAN === 'graficos' && typeof renderizarGraficosPlan === 'function') renderizarGraficosPlan();
+  }
+
+  // ---------- TABLERO ----------
+  function cargarPlan(idPlan) {
+    // Al abrir otro plan se vuelve al Tablero; al recargar el mismo se conserva la pestaña.
+    if (!PLAN_ACTUAL || PLAN_ACTUAL.plan.ID_Plan !== idPlan) { VISTA_PLAN = 'tablero'; FILTROS_LISTA = {}; }
+    showSpinner('Cargando tablero...');
+    API
+      .withSuccessHandler(function(datos) { hideSpinner(); renderizarTablero(datos); renderizarVistaPlanActual(); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar el plan', true); navegarA('planes'); })
+      .obtenerPlan(idPlan);
+  }
+
+  function puedeEditarTableroUI() {
+    return CURRENT_USER.rol === 'Administrador' || CURRENT_USER.rol === 'Operador';
+  }
+
+  /** Dos letras para el avatar: del nombre si se conoce, si no del correo. */
+  function iniciales(valor) {
+    const v = String(valor || '').trim();
+    if (!v) return '?';
+    const persona = (PERSONAS_CACHE || []).find(p => p.correo === v.toLowerCase());
+    const palabras = persona
+      ? persona.nombre.split(/\s+/).filter(x => x && !x.endsWith('.'))
+      : v.split('@')[0].split(/[._\-\s]+/).filter(Boolean);
+    if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
+    return (palabras[0] || v).substring(0, 2).toUpperCase();
+  }
+
+  function tareaVencida(t) {
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    return !ESTATUS_CERRADOS_UI.includes(t.Estatus) && !!fecha && fecha < hoyLocalISO();
+  }
+
+  function htmlTarjeta(t, editable) {
+    const asignados = t.Asignados || [];
+    const visibles = asignados.slice(0, 3);
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    return html`
+      <div class="tarjeta-tarea ${tareaVencida(t) ? 'vencida' : ''}" data-id="${t.ID_Acuerdo}" tabindex="0" role="button" aria-label="${'Abrir tarea: ' + t.Título}"
+           onclick="navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)})"
+           onkeydown="if (event.target === this && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)}); }">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div class="fw-semibold small text-break">${t.Título}</div>
+          ${editable ? html`<button class="btn btn-link btn-sm p-0 text-secondary btn-asignar" title="Asignar personas" onclick="event.stopPropagation(); abrirModalAsignar(${js(t.ID_Acuerdo)});"><i class="bi bi-person-plus"></i></button>` : ''}
+        </div>
+        ${(t.Etiquetas || []).length ? html`<div class="mt-1">${t.Etiquetas.map(chipEtiqueta)}</div>` : ''}
+        <div class="my-2">${barraAvance(t.Avance, t.Estatus)}</div>
+        ${(t.ChecklistTotal || t.NumAdjuntos) ? html`<div class="small text-muted d-flex gap-3 mb-1">
+          ${t.ChecklistTotal ? html`<span title="Checklist"><i class="bi bi-check2-square me-1"></i>${t.ChecklistHechos}/${t.ChecklistTotal}</span>` : ''}
+          ${t.NumAdjuntos ? html`<span title="${t.NumAdjuntos} adjunto(s)"><i class="bi bi-paperclip"></i>${t.NumAdjuntos}</span>` : ''}
+        </div>` : ''}
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="fecha-tarea small text-muted">${fecha ? html`<i class="bi bi-calendar-event me-1"></i>${fecha}` : ''}</span>
+          <span class="d-flex align-items-center">
+            ${visibles.map(c => html`<span class="iniciales" title="${c}">${iniciales(c)}</span>`)}
+            ${asignados.length > 3 ? html`<span class="small text-muted ms-1">+${asignados.length - 3}</span>` : ''}
+          </span>
+        </div>
+        <span class="badge ${obtenerBadgeClassEstatus(t.Estatus)} mt-2">${t.Estatus}</span>
+      </div>`;
+  }
+
+  function renderizarTablero(datos) {
+    PLAN_ACTUAL = datos;
+    renderizarMigas('migas-plan', migasDePlan(datos.plan).concat([{ texto: datos.plan.Nombre }]));
+    document.getElementById('tablero-nombre').innerText = datos.plan.Nombre || '';
+    document.getElementById('tablero-descripcion').innerText = datos.plan.Descripción || '';
+    document.getElementById('tablero-color').style.background = colorSeguro(datos.plan.Color);
+
+    const editable = puedeEditarTableroUI();
+    const administra = !!datos.puedeAdministrar;
+    const conArrastre = typeof window.Sortable === 'function';
+
+    document.getElementById('tablero-acciones').innerHTML = administra
+      ? html`<button class="btn btn-outline-secondary btn-sm rounded-pill px-3 btn-etiquetas-plan" onclick="abrirModalEtiquetas();"><i class="bi bi-tags me-1"></i> Etiquetas</button>
+             <button class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="crearColumnaUI();"><i class="bi bi-plus-lg me-1"></i> Columna</button>`
+      : '';
+
+    const tareas = (datos.tareas || []).slice().sort((a, b) => (a.Orden_Columna || 0) - (b.Orden_Columna || 0));
+    const columnas = (datos.columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0));
+    const cont = document.getElementById('contenedor-tablero');
+    cont.innerHTML = html`${columnas.map(c => {
+      const propias = tareas.filter(t => t.ID_Columna === c.ID_Columna);
+      return html`
+        <div class="columna-tablero" data-id-columna="${c.ID_Columna}">
+          <div class="encabezado-columna ${administra && conArrastre ? 'arrastrable' : ''} d-flex justify-content-between align-items-center mb-2 px-1">
+            <span class="fw-bold small text-break">${c.Nombre} <span class="badge bg-light text-dark border ms-1">${propias.length}</span></span>
+            ${administra ? html`
+              <span class="menu-columna d-flex gap-1">
+                <button class="btn btn-link btn-sm p-0 text-secondary" title="Renombrar" onclick="renombrarColumnaUI(${js(c.ID_Columna)}, ${js(c.Nombre)})"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-link btn-sm p-0 text-danger" title="Eliminar" onclick="eliminarColumnaUI(${js(c.ID_Columna)})"><i class="bi bi-trash"></i></button>
+              </span>` : ''}
+          </div>
+          <div class="lista-tarjetas" data-id-columna="${c.ID_Columna}">${propias.map(t => htmlTarjeta(t, editable))}</div>
+          ${editable ? html`
+            <form class="form-agregar d-none mt-1" data-id-columna="${c.ID_Columna}" onsubmit="event.preventDefault(); enviarNuevaTarea(${js(c.ID_Columna)});">
+              <input type="text" class="form-control form-control-sm" maxlength="120" placeholder="Título de la tarea y Enter" aria-label="Título de la nueva tarea">
+            </form>
+            <button class="btn btn-link btn-sm text-decoration-none text-secondary mt-1 btn-agregar-tarea" onclick="mostrarFormAgregar(${js(c.ID_Columna)})"><i class="bi bi-plus-lg me-1"></i>Agregar tarea</button>` : ''}
+        </div>`;
+    })}`;
+
+    if (conArrastre && editable) {
+      cont.querySelectorAll('.lista-tarjetas').forEach(lista => {
+        new window.Sortable(lista, { group: 'tablero', animation: 150, ghostClass: 'sortable-ghost', onEnd: alSoltarTarjeta });
+      });
+    }
+    // El contenedor del tablero persiste entre dibujos: se destruye la
+    // instancia anterior para no acumular manejadores.
+    if (conArrastre && typeof window.Sortable.get === 'function') {
+      const previa = window.Sortable.get(cont);
+      if (previa) previa.destroy();
+    }
+    if (conArrastre && administra) {
+      new window.Sortable(cont, { handle: '.encabezado-columna', draggable: '.columna-tablero', animation: 150, onEnd: alReordenarColumnas });
+    }
+  }
+
+  function idDeTarjeta(el) {
+    return el && el.classList && el.classList.contains('tarjeta-tarea') ? el.dataset.id : '';
+  }
+
+  function alSoltarTarjeta(evt) {
+    if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+    const id = evt.item.dataset.id;
+    const tarea = (PLAN_ACTUAL.tareas || []).find(t => t.ID_Acuerdo === id) || {};
+    const destino = {
+      idColumna: evt.to.dataset.idColumna,
+      idAnterior: idDeTarjeta(evt.item.previousElementSibling),
+      idSiguiente: idDeTarjeta(evt.item.nextElementSibling),
+      versionEsperada: tarea.Version || ''
+    };
+    API
+      .withSuccessHandler(function(r) {
+        if (r && r.renumerado) {   // el orden de las demás tarjetas cambió en el servidor
+          cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+          return;
+        }
+        tarea.ID_Columna = destino.idColumna;
+        tarea.Orden_Columna = r.orden;
+        tarea.Version = r.version;
+        renderizarTablero(PLAN_ACTUAL);
+      })
+      .withFailureHandler(function(err) {
+        mostrarToast(err.message || 'No se pudo mover la tarea', true);
+        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .moverTarea(id, destino);
+  }
+
+  function alReordenarColumnas() {
+    const ids = Array.from(document.querySelectorAll('#contenedor-tablero > .columna-tablero'), c => c.dataset.idColumna);
+    API
+      .withSuccessHandler(function() { cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudo reordenar', true); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .reordenarColumnas(PLAN_ACTUAL.plan.ID_Plan, ids);
+  }
+
+  function formAgregar(idColumna) {
+    return Array.from(document.querySelectorAll('.form-agregar')).find(f => f.dataset.idColumna === idColumna) || null;
+  }
+
+  function mostrarFormAgregar(idColumna) {
+    const form = formAgregar(idColumna);
+    if (!form) return;
+    form.classList.remove('d-none');
+    form.querySelector('input').focus();
+  }
+
+  function enviarNuevaTarea(idColumna) {
+    const form = formAgregar(idColumna);
+    const titulo = form ? form.querySelector('input').value.trim() : '';
+    if (!titulo) return;
+    showSpinner('Creando tarea...');
+    API
+      .withSuccessHandler(function() { hideSpinner(); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'No se pudo crear la tarea', true); })
+      .crearTareaEnColumna(idColumna, { titulo: titulo });
+  }
+
+  function accionColumna(accion, args, mensajeSpinner) {
+    showSpinner(mensajeSpinner);
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); mostrarToast(r.message || 'Listo'); cargarPlan(PLAN_ACTUAL.plan.ID_Plan); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error', true); })
+      [accion].apply(null, args);
+  }
+
+  function crearColumnaUI() {
+    const nombre = (prompt('Nombre de la nueva columna:') || '').trim();
+    if (nombre) accionColumna('crearColumna', [PLAN_ACTUAL.plan.ID_Plan, nombre], 'Creando columna...');
+  }
+
+  function renombrarColumnaUI(idColumna, actual) {
+    const nombre = (prompt('Nuevo nombre de la columna:', actual) || '').trim();
+    if (nombre && nombre !== actual) accionColumna('renombrarColumna', [idColumna, nombre], 'Renombrando...');
+  }
+
+  function eliminarColumnaUI(idColumna) {
+    if (confirm('¿Eliminar esta columna? Sólo es posible si no tiene tareas.')) {
+      accionColumna('eliminarColumna', [idColumna], 'Eliminando columna...');
+    }
+  }
+
+  // ---------- ASIGNAR PERSONAS ----------
+  function conPersonas(callback) {
+    if (PERSONAS_CACHE) { callback(PERSONAS_CACHE); return; }
+    API
+      .withSuccessHandler(function(lista) { PERSONAS_CACHE = lista || []; callback(PERSONAS_CACHE); })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudo cargar la lista de personas', true); })
+      .listarPersonasAsignables();
+  }
+
+  let ASIGNAR_AL_GUARDAR = null;
+
+  /** opciones (desde el panel): { asignados: [...], alGuardar: fn }. */
+  function abrirModalAsignar(idTarea, opciones) {
+    const op = opciones || {};
+    const tarea = op.asignados
+      ? { Asignados: op.asignados }
+      : (((PLAN_ACTUAL && PLAN_ACTUAL.tareas) || []).find(t => t.ID_Acuerdo === idTarea) || { Asignados: [] });
+    ASIGNAR_AL_GUARDAR = op.alGuardar || null;
+    conPersonas(function(personas) {
+      document.getElementById('asignar-id-tarea').value = idTarea;
+      document.getElementById('asignar-filtro').value = '';
+      const actuales = (tarea.Asignados || []).map(c => String(c).toLowerCase());
+      document.getElementById('lista-asignables').innerHTML = html`${personas.map(p => html`
+        <label class="list-group-item d-flex align-items-center gap-2 fila-asignable" data-busqueda="${(p.nombre + ' ' + p.correo).toLowerCase()}">
+          <input class="form-check-input m-0" type="checkbox" value="${p.correo}" ${actuales.includes(p.correo) ? crudo('checked') : ''}>
+          <span class="iniciales">${iniciales(p.correo)}</span>
+          <span><span class="fw-semibold">${p.nombre}</span><br><span class="text-muted">${p.correo} · ${p.subdireccion}</span></span>
+        </label>`)}`;
+      new bootstrap.Modal(document.getElementById('modalAsignar')).show();
+    });
+  }
+
+  function filtrarAsignables() {
+    const q = document.getElementById('asignar-filtro').value.trim().toLowerCase();
+    document.querySelectorAll('#lista-asignables .fila-asignable').forEach(f => {
+      f.classList.toggle('d-none', !!q && !f.dataset.busqueda.includes(q));
+    });
+  }
+
+  function guardarAsignados() {
+    const idTarea = document.getElementById('asignar-id-tarea').value;
+    const correos = Array.from(document.querySelectorAll('#lista-asignables input[type=checkbox]:checked'), c => c.value);
+    showSpinner('Guardando asignaciones...');
+    API
+      .withSuccessHandler(function(r) {
+        hideSpinner();
+        const inst = bootstrap.Modal.getInstance(document.getElementById('modalAsignar'));
+        if (inst) inst.hide();
+        mostrarToast(r.message || 'Asignaciones actualizadas');
+        if (ASIGNAR_AL_GUARDAR) ASIGNAR_AL_GUARDAR(); else cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'No se pudo asignar', true); })
+      .actualizarAsignados(idTarea, correos);
+  }
+
+  // ---------- ETIQUETAS ----------
+  const COLORES_CLAROS = ['#ffc107', '#20c997'];
+  function chipEtiqueta(e) {
+    const color = colorSeguro(e.Color);
+    return html`<span class="chip-etiqueta ${COLORES_CLAROS.includes(color) ? 'oscuro' : ''}" style="background: ${color};" title="${e.Nombre}">${e.Nombre}</span>`;
+  }
+
+  function opcionesColor(seleccionado) {
+    return PALETA_COLORES_UI.map(c => html`<option value="${c}" ${c === seleccionado ? crudo('selected') : ''} style="background:${c}">${c}</option>`);
+  }
+
+  function abrirModalEtiquetas() {
+    const etiquetas = (PLAN_ACTUAL && PLAN_ACTUAL.etiquetas) || [];
+    document.getElementById('lista-etiquetas-plan').innerHTML = etiquetas.length
+      ? html`${etiquetas.map(e => html`
+          <div class="d-flex gap-2 align-items-center mb-2 fila-etiqueta" data-id="${e.ID_Etiqueta}">
+            ${chipEtiqueta(e)}
+            <input type="text" class="form-control form-control-sm" maxlength="40" value="${e.Nombre}" aria-label="${'Nombre de la etiqueta ' + e.Nombre}">
+            <select class="form-select form-select-sm w-auto" aria-label="Color">${opcionesColor(colorSeguro(e.Color))}</select>
+            <button type="button" class="btn btn-outline-primary btn-sm" title="Guardar" onclick="guardarEtiquetaUI(${js(e.ID_Etiqueta)}, this)"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-outline-danger btn-sm" title="Eliminar" onclick="eliminarEtiquetaUI(${js(e.ID_Etiqueta)})"><i class="bi bi-trash"></i></button>
+          </div>`)}`
+      : '<p class="text-muted small mb-0">El plan aún no tiene etiquetas.</p>';
+    document.getElementById('etiqueta-nueva-nombre').value = '';
+    document.getElementById('etiqueta-nueva-color').innerHTML = html`${opcionesColor(PALETA_COLORES_UI[0])}`;
+    new bootstrap.Modal(document.getElementById('modalEtiquetas')).show();
+  }
+
+  function accionEtiqueta(accion, args) {
+    showSpinner('Guardando etiquetas...');
+    API
+      .withSuccessHandler(function() {
+        hideSpinner();
+        const inst = bootstrap.Modal.getInstance(document.getElementById('modalEtiquetas'));
+        if (inst) inst.hide();
+        mostrarToast('Etiquetas actualizadas');
+        cargarPlan(PLAN_ACTUAL.plan.ID_Plan);
+      })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error con las etiquetas', true); })
+      [accion].apply(null, args);
+  }
+
+  function crearEtiquetaUI() {
+    const nombre = document.getElementById('etiqueta-nueva-nombre').value.trim();
+    if (!nombre) return;
+    accionEtiqueta('crearEtiqueta', [PLAN_ACTUAL.plan.ID_Plan, { nombre: nombre, color: document.getElementById('etiqueta-nueva-color').value }]);
+  }
+
+  function guardarEtiquetaUI(idEtiqueta, boton) {
+    const fila = boton.closest('.fila-etiqueta');
+    accionEtiqueta('actualizarEtiqueta', [idEtiqueta, { nombre: fila.querySelector('input').value.trim(), color: fila.querySelector('select').value }]);
+  }
+
+  function eliminarEtiquetaUI(idEtiqueta) {
+    if (confirm('¿Eliminar esta etiqueta? Se quitará de todas las tareas.')) accionEtiqueta('eliminarEtiqueta', [idEtiqueta]);
+  }
+
+  // ---------- PANEL DE TAREA (detalle enriquecido) ----------
+  const ADJUNTO_MAX_BYTES_UI = 10 * 1024 * 1024;
+  let PANEL_ACTUAL = null;
+
+  function recargarDetalle() {
+    cargarDetalleAcuerdo(ACUERDO_ACTUAL_DETALLE_ID);
+  }
+
+  /** Deshabilita los controles del panel mientras una acción está en curso. */
+  function bloquearPanel(bloquear) {
+    document.querySelectorAll('#det-planner input, #det-planner button, #det-planner select').forEach(function(el) {
+      if (bloquear) {
+        if (!el.disabled) { el.disabled = true; el.dataset.bloqueado = '1'; }
+      } else if (el.dataset.bloqueado) {
+        el.disabled = false;
+        delete el.dataset.bloqueado;
+      }
+    });
+  }
+
+  function llamadaPanel(accion, args, mensaje) {
+    bloquearPanel(true);
+    return new Promise(function(resolver) {
+      API
+        .withSuccessHandler(function(r) { resolver(r); })
+        .withFailureHandler(function(err) { bloquearPanel(false); mostrarToast(err.message || mensaje || 'Error', true); resolver(null); })
+        [accion].apply(null, args);
+    });
+  }
+
+  function formatearTamano(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function renderizarPanelPlanner(res) {
+    PANEL_ACTUAL = res;
+    if (res && res.acuerdo) renderizarMigasDetalle(res);
+    const cont = document.getElementById('det-planner');
+    if (!cont) return;
+    if (!res || !res.permisos) { cont.classList.add('d-none'); return; }
+    const p = res.permisos;
+    const a = res.acuerdo;
+    const yo = String(CURRENT_USER.email || '').toLowerCase();
+    const enTarea = (res.etiquetas || []).map(e => e.ID_Etiqueta);
+    const checklist = res.checklist || [];
+    const hechos = checklist.filter(i => i.Completado).length;
+
+    cont.innerHTML = html`
+      <div class="card-header bg-white fw-bold py-3 border-bottom"><i class="bi bi-kanban me-2 text-primary"></i>Planner</div>
+      <div class="card-body">
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-sm-6">
+            <label class="text-muted small fw-semibold text-uppercase d-block mb-1">Plan</label>
+            ${res.plan ? html`<span class="d-flex align-items-center gap-2"><span class="punto-color" style="background:${colorSeguro(res.plan.Color)}"></span><a href="#" onclick="event.preventDefault(); navegarA('plan', ${js(res.plan.ID_Plan)});">${res.plan.Nombre}</a></span>` : crudo('<span class="text-muted">Sin plan</span>')}
+            ${p.mover ? html`<button type="button" class="btn btn-link btn-sm p-0 mt-1 btn-mover-plan" onclick="abrirModalMoverPlan()"><i class="bi bi-arrow-left-right me-1"></i>Mover a otro plan</button>` : ''}
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="text-muted small fw-semibold text-uppercase d-block mb-1" for="det-columna-select">Columna</label>
+            ${p.mover && (res.columnas || []).length ? html`
+              <div class="d-flex gap-2">
+                <select class="form-select form-select-sm" id="det-columna-select">
+                  ${res.columnas.map(c => html`<option value="${c.ID_Columna}" ${c.ID_Columna === a.ID_Columna ? crudo('selected') : ''}>${c.Nombre}</option>`)}
+                </select>
+                <button type="button" class="btn btn-outline-primary btn-sm btn-mover-columna" onclick="moverDesdePanelUI(document.getElementById('det-columna-select').value)">Mover</button>
+              </div>` : html`<span>${((res.columnas || []).find(c => c.ID_Columna === a.ID_Columna) || {}).Nombre || '-'}</span>`}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold text-uppercase">Asignados</span>
+            ${p.gestionar ? html`<button class="btn btn-outline-primary btn-sm rounded-pill px-2 btn-asignar-panel" onclick="abrirModalAsignar(${js(a.ID_Acuerdo)}, { asignados: PANEL_ACTUAL.asignados, alGuardar: recargarDetalle })"><i class="bi bi-person-plus me-1"></i>Asignar</button>` : ''}
+          </div>
+          ${(res.asignados || []).length
+            ? html`<div class="d-flex flex-wrap gap-2">${res.asignados.map(c => html`<span class="d-inline-flex align-items-center gap-1 small"><span class="iniciales">${iniciales(c)}</span>${c}</span>`)}</div>`
+            : crudo('<span class="text-muted small">Sin asignados</span>')}
+        </div>
+
+        <div class="mb-3">
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Etiquetas</span>
+          <div>${(res.etiquetas || []).length ? res.etiquetas.map(chipEtiqueta) : crudo('<span class="text-muted small">Sin etiquetas</span>')}</div>
+          ${p.gestionar && (res.etiquetasPlan || []).length ? html`
+            <div class="d-flex flex-wrap gap-3 mt-2">
+              ${res.etiquetasPlan.map(e => html`
+                <label class="form-check form-check-inline small m-0">
+                  <input type="checkbox" class="form-check-input casilla-etiqueta" value="${e.ID_Etiqueta}" ${enTarea.includes(e.ID_Etiqueta) ? crudo('checked') : ''} onchange="aplicarEtiquetasUI()">
+                  ${chipEtiqueta(e)}
+                </label>`)}
+            </div>` : ''}
+        </div>
+
+        <div class="mb-3">
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Checklist ${checklist.length ? html`(${hechos}/${checklist.length})` : ''}</span>
+          <ul class="list-unstyled mb-2">
+            ${checklist.map((i, idx) => html`
+              <li class="d-flex align-items-center gap-2 py-1 item-checklist ${i.Completado ? 'completado' : ''}">
+                <input type="checkbox" class="form-check-input m-0 casilla-checklist" data-id="${i.ID_Item}" aria-label="${'Completar: ' + i.Texto}"
+                       ${i.Completado ? crudo('checked') : ''} ${p.editar ? '' : crudo('disabled')} onchange="marcarItemChecklistUI(${js(i.ID_Item)}, this.checked)">
+                <span class="flex-grow-1 small texto-checklist text-break">${i.Texto}</span>
+                ${p.gestionar ? html`
+                  <button class="btn btn-link btn-sm p-0 text-secondary btn-checklist-subir" data-id="${i.ID_Item}" title="Subir" aria-label="Subir" ${idx === 0 ? crudo('disabled') : ''} onclick="moverItemChecklistUI(${js(i.ID_Item)}, -1)"><i class="bi bi-arrow-up"></i></button>
+                  <button class="btn btn-link btn-sm p-0 text-secondary btn-checklist-bajar" data-id="${i.ID_Item}" title="Bajar" aria-label="Bajar" ${idx === checklist.length - 1 ? crudo('disabled') : ''} onclick="moverItemChecklistUI(${js(i.ID_Item)}, 1)"><i class="bi bi-arrow-down"></i></button>
+                  <button class="btn btn-link btn-sm p-0 text-danger btn-checklist-eliminar" data-id="${i.ID_Item}" title="Eliminar" aria-label="Eliminar" onclick="eliminarItemChecklistUI(${js(i.ID_Item)})"><i class="bi bi-x-lg"></i></button>` : ''}
+              </li>`)}
+          </ul>
+          ${p.gestionar ? html`
+            <form class="d-flex gap-2" onsubmit="event.preventDefault(); agregarItemChecklistUI();">
+              <input type="text" class="form-control form-control-sm" id="det-checklist-nuevo" maxlength="500" placeholder="Agregar elemento" aria-label="Nuevo elemento del checklist">
+              <button type="submit" class="btn btn-outline-primary btn-sm">Agregar</button>
+            </form>` : ''}
+        </div>
+
+        <div>
+          <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Adjuntos</span>
+          <ul class="list-unstyled mb-2">
+            ${(res.adjuntos || []).map(f => html`
+              <li class="d-flex align-items-center gap-2 py-1 small">
+                <i class="bi bi-paperclip"></i>
+                <span class="flex-grow-1 text-break">${f.Nombre} <span class="text-muted">· ${formatearTamano(f.Tamaño)} · ${f.Subido_Por}</span></span>
+                <button class="btn btn-link btn-sm p-0 btn-adjunto-descargar" title="Descargar" aria-label="${'Descargar ' + f.Nombre}" onclick="descargarAdjuntoUI(${js(f.ID_Adjunto)})"><i class="bi bi-download"></i></button>
+                ${(CURRENT_USER.rol === 'Administrador' || String(f.Subido_Por).toLowerCase() === yo) && p.editar ? html`
+                  <button class="btn btn-link btn-sm p-0 text-danger btn-adjunto-eliminar" title="Eliminar" aria-label="${'Eliminar ' + f.Nombre}" onclick="eliminarAdjuntoUI(${js(f.ID_Adjunto)})"><i class="bi bi-trash"></i></button>` : ''}
+              </li>`)}
+          </ul>
+          ${p.editar ? html`
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-subir-adjunto" onclick="document.getElementById('det-adjunto-input').click()"><i class="bi bi-upload me-1"></i>Subir archivo (máx. 10 MB)</button>
+            <input type="file" id="det-adjunto-input" class="visually-hidden" tabindex="-1" aria-hidden="true" multiple onchange="subirArchivosPanel(this.files)">` : ''}
+        </div>
+      </div>`;
+    cont.classList.remove('d-none');
+  }
+
+  function marcarItemChecklistUI(idItem, completado) {
+    llamadaPanel('marcarItemChecklist', [idItem, completado], 'No se pudo actualizar el checklist').then(recargarDetalle);
+  }
+
+  function moverItemChecklistUI(idItem, delta) {
+    const ids = (PANEL_ACTUAL.checklist || []).map(i => i.ID_Item);
+    const i = ids.indexOf(idItem);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids[i] = ids[j];
+    ids[j] = idItem;
+    llamadaPanel('reordenarChecklist', [ACUERDO_ACTUAL_DETALLE_ID, ids], 'No se pudo reordenar').then(recargarDetalle);
+  }
+
+  function agregarItemChecklistUI() {
+    const input = document.getElementById('det-checklist-nuevo');
+    const texto = input ? input.value.trim() : '';
+    if (!texto) return;
+    llamadaPanel('agregarItemChecklist', [ACUERDO_ACTUAL_DETALLE_ID, texto], 'No se pudo agregar').then(recargarDetalle);
+  }
+
+  function eliminarItemChecklistUI(idItem) {
+    if (!confirm('¿Eliminar este elemento del checklist?')) return;
+    llamadaPanel('eliminarItemChecklist', [idItem], 'No se pudo eliminar').then(recargarDetalle);
+  }
+
+  function aplicarEtiquetasUI() {
+    const ids = Array.from(document.querySelectorAll('#det-planner .casilla-etiqueta:checked'), c => c.value);
+    llamadaPanel('asignarEtiquetas', [ACUERDO_ACTUAL_DETALLE_ID, ids], 'No se pudieron aplicar las etiquetas').then(recargarDetalle);
+  }
+
+  function moverDesdePanelUI(idColumna) {
+    llamadaPanel('moverTarea', [ACUERDO_ACTUAL_DETALLE_ID, { idColumna: idColumna, versionEsperada: PANEL_ACTUAL.acuerdo.Version || '' }], 'No se pudo mover la tarea')
+      .then(function(r) { if (r) mostrarToast('Tarea movida.'); recargarDetalle(); });
+  }
+
+  function leerArchivoComoBase64(file) {
+    return new Promise(function(resolver, rechazar) {
+      const lector = new FileReader();
+      lector.onload = function() { resolver(String(lector.result).split(',')[1] || ''); };
+      lector.onerror = function() { rechazar(lector.error); };
+      lector.readAsDataURL(file);
+    });
+  }
+
+  async function subirArchivosPanel(files) {
+    const lista = Array.from(files || []);
+    let subidos = 0;
+    for (const f of lista) {
+      if (f.size > ADJUNTO_MAX_BYTES_UI) { mostrarToast(`"${f.name}" excede el máximo de 10 MB.`, true); continue; }
+      if (!f.size) { mostrarToast(`"${f.name}" está vacío.`, true); continue; }
+      showSpinner(`Subiendo ${f.name}...`);
+      const base64 = await leerArchivoComoBase64(f);
+      const r = await llamadaPanel('subirAdjunto', [ACUERDO_ACTUAL_DETALLE_ID, { nombre: f.name, tipoMime: f.type || 'application/octet-stream', base64: base64 }], 'No se pudo subir el archivo');
+      hideSpinner();
+      if (r) subidos++;
+    }
+    if (subidos) { mostrarToast(subidos === 1 ? 'Archivo subido.' : `${subidos} archivos subidos.`); recargarDetalle(); }
+  }
+
+  /** Descarga contenido base64 como archivo; devuelve el enlace usado. */
+  function descargarBase64(nombre, tipoMime, base64) {
+    const enlace = document.createElement('a');
+    const tipo = tipoMime || 'application/octet-stream';
+    if (window.URL && typeof URL.createObjectURL === 'function') {
+      const binario = atob(base64);
+      const bytes = new Uint8Array(binario.length);
+      for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+      enlace.href = URL.createObjectURL(new Blob([bytes], { type: tipo }));
+      setTimeout(function() { URL.revokeObjectURL(enlace.href); }, 10000);
+    } else {
+      enlace.href = 'data:' + tipo + ';base64,' + base64;
+    }
+    enlace.setAttribute('download', nombre || 'archivo');
+    enlace.rel = 'noopener';
+    document.body.appendChild(enlace);
+    try { enlace.click(); } catch (e) { /* navegadores sin soporte de descarga */ }
+    enlace.remove();
+    return enlace;
+  }
+
+  function descargarAdjuntoUI(idAdjunto) {
+    showSpinner('Descargando...');
+    llamadaPanel('descargarAdjunto', [idAdjunto], 'No se pudo descargar').then(function(r) {
+      hideSpinner();
+      if (r) descargarBase64(r.nombre, r.tipoMime, r.base64);
+    });
+  }
+
+  function eliminarAdjuntoUI(idAdjunto) {
+    if (!confirm('¿Eliminar este archivo? Se enviará a la papelera de Drive.')) return;
+    llamadaPanel('eliminarAdjunto', [idAdjunto], 'No se pudo eliminar').then(recargarDetalle);
+  }
+
+  // ---------- MINUTAS: PLAN Y COLUMNA DESTINO ----------
+  function cargarDestinosMinuta() {
+    const selPlan = document.getElementById('minuta-plan-destino');
+    const selCol = document.getElementById('minuta-columna-destino');
+    if (!selPlan || !selCol) return;
+    selPlan.innerHTML = '<option value="">Automático (plan del proyecto)</option>';
+    selCol.innerHTML = '<option value="">Por defecto ("Acuerdos de minuta")</option>';
+    API
+      .withSuccessHandler(function(planes) {
+        const activos = (planes || []).filter(p => p.Estatus !== 'Archivado');
+        selPlan.innerHTML = html`<option value="">Automático (plan del proyecto)</option>${activos.map(p => html`<option value="${p.ID_Plan}">${p.Nombre}</option>`)}`;
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar los planes', true); })
+      .listarPlanes({});
+  }
+
+  function alCambiarPlanDestinoMinuta(idPlan) {
+    const selCol = document.getElementById('minuta-columna-destino');
+    selCol.innerHTML = '<option value="">Por defecto ("Acuerdos de minuta")</option>';
+    if (!idPlan) return;
+    API
+      .withSuccessHandler(function(datos) {
+        const cols = (datos.columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0));
+        selCol.innerHTML = html`<option value="">Por defecto ("Acuerdos de minuta")</option>${cols.map(c => html`<option value="${c.ID_Columna}">${c.Nombre}</option>`)}`;
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar las columnas', true); })
+      .obtenerPlan(idPlan);
+  }
+
+  // ---------- MIS TAREAS ----------
+  function cargarMisTareas() {
+    showSpinner('Cargando mis tareas...');
+    API
+      .withSuccessHandler(function(r) { hideSpinner(); renderizarMisTareas(r || { asignadas: [], deMiArea: [] }); })
+      .withFailureHandler(function(err) { hideSpinner(); mostrarToast(err.message || 'Error al cargar mis tareas', true); })
+      .listarMisTareas();
+  }
+
+  const GRUPOS_MIS_TAREAS = ['Vencidas', 'Hoy', 'Esta semana', 'Después', 'Sin fecha'];
+
+  function sumarDiasISO(iso, dias) {
+    const p = iso.split('-').map(Number);
+    const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + dias));
+    return d.toISOString().split('T')[0];
+  }
+
+  /** Agrupa por vencimiento; dentro de cada grupo, por fecha ascendente. */
+  function agruparMisTareas(tareas, hoyISO) {
+    const grupos = {};
+    GRUPOS_MIS_TAREAS.forEach(g => { grupos[g] = []; });
+    const limiteSemana = sumarDiasISO(hoyISO, 7);
+    (tareas || []).forEach(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      if (!f) grupos['Sin fecha'].push(t);
+      else if (f < hoyISO) grupos['Vencidas'].push(t);
+      else if (f === hoyISO) grupos['Hoy'].push(t);
+      else if (f <= limiteSemana) grupos['Esta semana'].push(t);
+      else grupos['Después'].push(t);
+    });
+    GRUPOS_MIS_TAREAS.forEach(g => grupos[g].sort((a, b) => formatearSoloFecha(a.Fecha_Límite).localeCompare(formatearSoloFecha(b.Fecha_Límite))));
+    return grupos;
+  }
+
+  function htmlGrupoMisTareas(titulo, tareas, claseTitulo) {
+    if (!tareas.length) return '';
+    return html`
+      <div class="grupo-mis-tareas mb-4">
+        <h6 class="fw-bold ${claseTitulo || ''}">${titulo} <span class="badge insignia-conteo">${tareas.length}</span></h6>
+        <div class="list-group shadow-sm">
+          ${tareas.map(t => html`
+            <a href="#" class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-3" data-id="${t.ID_Acuerdo}"
+               style="border-left-color: ${colorSeguro(t.ColorPlan)};" onclick="event.preventDefault(); navegarA('detalle-acuerdo', ${js(t.ID_Acuerdo)});">
+              <div class="flex-grow-1" style="min-width: 200px;">
+                <div class="fw-semibold text-break">${t.Título}</div>
+                <div class="small text-muted"><span class="punto-color me-1" style="background: ${colorSeguro(t.ColorPlan)};"></span>${t.NombrePlan || 'Sin plan'}</div>
+              </div>
+              <span class="small ${tareaVencida(t) ? 'text-danger fw-semibold' : 'text-muted'}">${formatearSoloFecha(t.Fecha_Límite) || 'Sin fecha'}</span>
+              <span style="width: 110px;">${barraAvance(t.Avance, t.Estatus)}</span>
+              <span class="badge ${obtenerBadgeClassEstatus(t.Estatus)}">${t.Estatus}</span>
+            </a>`)}
+        </div>
+      </div>`;
+  }
+
+  function renderizarMisTareas(r) {
+    const cont = document.getElementById('contenedor-mis-tareas');
+    const asignadas = r.asignadas || [];
+    const deMiArea = r.deMiArea || [];
+    if (!asignadas.length && !deMiArea.length) {
+      cont.innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-1 d-block mb-2"></i>No tiene tareas abiertas asignadas.</div>';
+      return;
+    }
+    const grupos = agruparMisTareas(asignadas, hoyLocalISO());
+    cont.innerHTML = html`
+      ${GRUPOS_MIS_TAREAS.map(g => htmlGrupoMisTareas(g, grupos[g], g === 'Vencidas' ? 'text-danger' : ''))}
+      ${htmlGrupoMisTareas('De mi área', deMiArea, 'text-secondary')}`;
+  }
+
+  // ---------- VISTA LISTA ----------
+  let FILTROS_LISTA = {};
+
+  /** Suma días a una fecha ISO (yyyy-MM-dd) en hora local. */
+  function sumarDiasISO(iso, n) {
+    const [a, m, d] = iso.split('-').map(Number);
+    const f = new Date(a, m - 1, d + n);
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  }
+
+  /** ¿La tarea cumple el filtro de vencimiento? ('' | vencidas | hoy | semana | sinfecha; solo abiertas salvo sinfecha) */
+  function cumpleVencimiento(t, vencimiento, hoyISO) {
+    const fecha = formatearSoloFecha(t.Fecha_Límite);
+    const abierta = !ESTATUS_CERRADOS_UI.includes(t.Estatus);
+    switch (vencimiento) {
+      case 'vencidas': return abierta && !!fecha && fecha < hoyISO;
+      case 'hoy': return abierta && fecha === hoyISO;
+      case 'semana': return abierta && !!fecha && fecha >= hoyISO && fecha <= sumarDiasISO(hoyISO, 7);
+      case 'sinfecha': return !fecha;
+      default: return true;
+    }
+  }
+
+  /**
+   * Filtra y ordena las tareas del plan (por fecha ascendente, sin fecha al final).
+   * filtros: {texto, idEtiqueta, asignado ('__sin__' = sin asignar), estatus,
+   *           vencimiento: ''|'vencidas'|'hoy'|'semana'|'sinfecha'}
+   */
+  function filtrarTareasPlan(tareas, filtros, hoyISO) {
+    const f = filtros || {};
+    const texto = String(f.texto || '').trim().toLowerCase();
+    return (tareas || []).filter(t => {
+      const asignados = t.Asignados || [];
+      if (texto && !(String(t.Título || '') + ' ' + String(t.Descripción || '')).toLowerCase().includes(texto)) return false;
+      if (f.idEtiqueta && !(t.Etiquetas || []).some(e => e.ID_Etiqueta === f.idEtiqueta)) return false;
+      if (f.asignado === '__sin__' && asignados.length) return false;
+      if (f.asignado && f.asignado !== '__sin__' && !asignados.includes(f.asignado)) return false;
+      if (f.estatus && t.Estatus !== f.estatus) return false;
+      return cumpleVencimiento(t, f.vencimiento, hoyISO);
+    }).sort((a, b) => {
+      const fa = formatearSoloFecha(a.Fecha_Límite), fb = formatearSoloFecha(b.Fecha_Límite);
+      if (fa === fb) return String(a.Título || '').localeCompare(String(b.Título || ''));
+      if (!fa) return 1;
+      if (!fb) return -1;
+      return fa < fb ? -1 : 1;
+    });
+  }
+
+  function personasDelPlan(tareas) {
+    const set = new Set();
+    (tareas || []).forEach(t => (t.Asignados || []).forEach(c => set.add(c)));
+    return Array.from(set).sort();
+  }
+
+  function nombrePersonaUI(correo) {
+    const p = (PERSONAS_CACHE || []).find(x => x.correo === String(correo).toLowerCase());
+    return p ? p.nombre : correo;
+  }
+
+  function renderizarListaPlan() {
+    const datos = PLAN_ACTUAL;
+    const cont = document.getElementById('plan-vista-lista');
+    const estatus = Array.from(new Set((datos.tareas || []).map(t => t.Estatus).filter(Boolean))).sort();
+    const opcion = (valor, texto, actual) => html`<option value="${valor}" ${valor === (actual || '') ? crudo('selected') : ''}>${texto}</option>`;
+    // Un filtro cuyo valor ya no existe en las opciones (estatus que nadie tiene,
+    // etiqueta eliminada, persona sin tareas) se descarta: si no, ocultaría todo
+    // mientras el control muestra "Todas".
+    const personas = personasDelPlan(datos.tareas);
+    const f = FILTROS_LISTA = Object.assign({}, FILTROS_LISTA);
+    if (f.estatus && !estatus.includes(f.estatus)) f.estatus = '';
+    if (f.idEtiqueta && !(datos.etiquetas || []).some(e => e.ID_Etiqueta === f.idEtiqueta)) f.idEtiqueta = '';
+    if (f.asignado && f.asignado !== '__sin__' && !personas.includes(f.asignado)) f.asignado = '';
+    cont.innerHTML = html`
+      <div class="row g-2 mb-3 filtros-lista">
+        <div class="col-12 col-md-3"><input type="search" class="form-control form-control-sm" id="lista-filtro-texto" placeholder="Buscar en título o descripción..." aria-label="Buscar tareas" value="${f.texto || ''}"></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-etiqueta" aria-label="Filtrar por etiqueta">
+          ${opcion('', 'Todas las etiquetas', f.idEtiqueta)}${(datos.etiquetas || []).map(e => opcion(e.ID_Etiqueta, e.Nombre, f.idEtiqueta))}</select></div>
+        <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="lista-filtro-asignado" aria-label="Filtrar por persona asignada">
+          ${opcion('', 'Todas las personas', f.asignado)}${opcion('__sin__', 'Sin asignar', f.asignado)}${personas.map(c => opcion(c, nombrePersonaUI(c), f.asignado))}</select></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-estatus" aria-label="Filtrar por progreso">
+          ${opcion('', 'Todo el progreso', f.estatus)}${estatus.map(e => opcion(e, e, f.estatus))}</select></div>
+        <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="lista-filtro-vencimiento" aria-label="Filtrar por vencimiento">
+          ${opcion('', 'Cualquier fecha', f.vencimiento)}${opcion('vencidas', 'Vencidas', f.vencimiento)}${opcion('hoy', 'Vencen hoy', f.vencimiento)}${opcion('semana', 'Próximos 7 días', f.vencimiento)}${opcion('sinfecha', 'Sin fecha', f.vencimiento)}</select></div>
+      </div>
+      <div class="table-responsive bg-white rounded shadow-sm">
+        <table class="table table-hover align-middle small mb-0 tabla-lista-plan">
+          <thead class="table-light"><tr>
+            <th scope="col">Título</th><th scope="col">Columna</th><th scope="col">Asignados</th><th scope="col">Etiquetas</th>
+            <th scope="col">Prioridad</th><th scope="col">Progreso</th><th scope="col" style="min-width:110px">Avance</th><th scope="col">Fecha límite</th>
+          </tr></thead>
+          <tbody id="lista-plan-cuerpo"></tbody>
+        </table>
+      </div>`;
+    const leer = () => {
+      FILTROS_LISTA = {
+        texto: document.getElementById('lista-filtro-texto').value,
+        idEtiqueta: document.getElementById('lista-filtro-etiqueta').value,
+        asignado: document.getElementById('lista-filtro-asignado').value,
+        estatus: document.getElementById('lista-filtro-estatus').value,
+        vencimiento: document.getElementById('lista-filtro-vencimiento').value
+      };
+      renderizarCuerpoLista();
+    };
+    document.getElementById('lista-filtro-texto').addEventListener('input', leer);
+    cont.querySelectorAll('select').forEach(s => s.addEventListener('change', leer));
+    renderizarCuerpoLista();
+  }
+
+  function renderizarCuerpoLista() {
+    const datos = PLAN_ACTUAL;
+    const columnas = {};
+    (datos.columnas || []).forEach(c => { columnas[c.ID_Columna] = c.Nombre; });
+    const tareas = filtrarTareasPlan(datos.tareas, FILTROS_LISTA, hoyLocalISO());
+    const cuerpo = document.getElementById('lista-plan-cuerpo');
+    if (!tareas.length) {
+      const total = (datos.tareas || []).length;
+      cuerpo.innerHTML = html`<tr><td colspan="8" class="text-center text-muted py-4">${total ? 'Ninguna tarea coincide con los filtros.' : 'No hay tareas en este plan.'}</td></tr>`;
+      return;
+    }
+    cuerpo.innerHTML = html`${tareas.map(t => {
+      const fecha = formatearSoloFecha(t.Fecha_Límite);
+      const asignados = t.Asignados || [];
+      return html`
+        <tr data-id="${t.ID_Acuerdo}" tabindex="0" role="button" class="fila-lista-plan" aria-label="${'Abrir tarea: ' + t.Título}">
+          <td class="fw-semibold text-break">${t.Título}</td>
+          <td class="text-muted">${columnas[t.ID_Columna] || ''}</td>
+          <td>${asignados.length ? asignados.map(c => html`<span class="iniciales" title="${c}">${iniciales(c)}</span>`) : html`<span class="text-muted">—</span>`}</td>
+          <td>${(t.Etiquetas || []).map(chipEtiqueta)}</td>
+          <td>${t.Prioridad || ''}</td>
+          <td><span class="badge ${obtenerBadgeClassEstatus(t.Estatus)}">${t.Estatus}</span></td>
+          <td>${barraAvance(t.Avance, t.Estatus)}</td>
+          <td class="${tareaVencida(t) ? 'text-danger fw-semibold' : ''}">${fecha || html`<span class="text-muted">Sin fecha</span>`}</td>
+        </tr>`;
+    })}`;
+    cuerpo.querySelectorAll('tr[data-id]').forEach(fila => {
+      const abrir = () => navegarA('detalle-acuerdo', fila.dataset.id);
+      fila.addEventListener('click', abrir);
+      fila.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } });
+    });
+  }
+
+  // ---------- VISTA CALENDARIO ----------
+  const MESES_UI = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS_UI = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  let MES_CALENDARIO = null;
+
+  function isoLocal(f) {
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  }
+
+  /** Semanas (lunes a domingo) que cubren el mes; incluye días de meses vecinos. */
+  function construirMes(anio, mes) {
+    const primero = new Date(anio, mes - 1, 1);
+    const desfase = (primero.getDay() + 6) % 7; // lunes = 0
+    const ultimo = new Date(anio, mes, 0).getDate();
+    const totalSemanas = Math.ceil((desfase + ultimo) / 7);
+    const semanas = [];
+    for (let s = 0; s < totalSemanas; s++) {
+      const semana = [];
+      for (let d = 0; d < 7; d++) semana.push(isoLocal(new Date(anio, mes - 1, 1 - desfase + s * 7 + d)));
+      semanas.push(semana);
+    }
+    return semanas;
+  }
+
+  /** Agrupa las tareas por su fecha límite (yyyy-MM-dd); las sin fecha se omiten. */
+  function tareasPorFecha(tareas) {
+    const grupos = {};
+    (tareas || []).forEach(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      if (!f) return;
+      (grupos[f] = grupos[f] || []).push(t);
+    });
+    return grupos;
+  }
+
+  function moverMesCalendario(delta) {
+    const hoy = new Date();
+    if (delta === 'hoy' || !MES_CALENDARIO) {
+      MES_CALENDARIO = { anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 };
+    }
+    if (typeof delta === 'number') {
+      const f = new Date(MES_CALENDARIO.anio, MES_CALENDARIO.mes - 1 + delta, 1);
+      MES_CALENDARIO = { anio: f.getFullYear(), mes: f.getMonth() + 1 };
+    }
+    if (PLAN_ACTUAL && VISTA_PLAN === 'calendario') renderizarCalendarioPlan();
+  }
+
+  function renderizarCalendarioPlan() {
+    if (!MES_CALENDARIO) moverMesCalendario('hoy');
+    const { anio, mes } = MES_CALENDARIO;
+    const hoy = hoyLocalISO();
+    const prefijoMes = `${anio}-${String(mes).padStart(2, '0')}`;
+    const grupos = tareasPorFecha(PLAN_ACTUAL.tareas);
+    const sinFecha = (PLAN_ACTUAL.tareas || []).filter(t => !formatearSoloFecha(t.Fecha_Límite)).length;
+    const chip = t => html`<button type="button" class="chip-calendario text-truncate ${tareaVencida(t) ? 'vencida' : ''} ${ESTATUS_CERRADOS_UI.includes(t.Estatus) ? 'cerrada' : ''}" data-id="${t.ID_Acuerdo}" title="${t.Título}">${t.Título}</button>`;
+    const cont = document.getElementById('plan-vista-calendario');
+    cont.innerHTML = html`
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Navegar meses">
+          <button type="button" class="btn btn-outline-secondary" data-mover="-1" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+          <button type="button" class="btn btn-outline-secondary" data-mover="hoy">Hoy</button>
+          <button type="button" class="btn btn-outline-secondary" data-mover="1" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+        </div>
+        <h5 class="mb-0 fw-bold text-capitalize" id="calendario-titulo" aria-live="polite">${MESES_UI[mes - 1]} ${anio}</h5>
+        ${sinFecha ? html`<span class="small text-muted ms-auto">${sinFecha === 1 ? '1 tarea sin fecha' : sinFecha + ' tareas sin fecha'} (consúltalas en Lista)</span>` : ''}
+      </div>
+      <div class="calendario-plan bg-white rounded shadow-sm">
+        <div class="calendario-fila calendario-encabezado">${DIAS_UI.map(d => html`<div class="small fw-bold text-muted text-center py-1">${d}</div>`)}</div>
+        ${construirMes(anio, mes).map(semana => html`
+          <div class="calendario-fila">${semana.map(iso => html`
+            <div class="calendario-dia ${iso.startsWith(prefijoMes) ? '' : 'fuera-mes'} ${iso === hoy ? 'hoy' : ''}" data-fecha="${iso}">
+              <div class="small text-muted numero-dia">${Number(iso.slice(8))}</div>
+              ${(grupos[iso] || []).map(chip)}
+            </div>`)}
+          </div>`)}
+      </div>`;
+    cont.querySelectorAll('[data-mover]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.mover;
+      moverMesCalendario(v === 'hoy' ? 'hoy' : Number(v));
+    }));
+    cont.querySelectorAll('.chip-calendario').forEach(b => b.addEventListener('click', () => navegarA('detalle-acuerdo', b.dataset.id)));
+  }
+
+  // ---------- VISTA GRÁFICOS DEL PLAN ----------
+  let GRAFICAS_PLAN = [];
+  const COLORES_ESTATUS_UI = { 'Pendiente': '#E0A100', 'En Proceso': '#3D6FD1', 'Cumplido': '#2E7D5B', 'Cancelado': '#6B7A99' };
+  const PALETA_GRAFICAS_UI = ['#13285A', '#FF5A12', '#3D6FD1', '#2E7D5B', '#E0A100', '#C0392B', '#6B7A99', '#9C6ADE'];
+
+  /**
+   * Estadísticas del plan sobre sus tareas visibles.
+   * porAsignado: tareas abiertas por persona (correo '' = sin asignar), de mayor a menor, máximo 10.
+   */
+  function estadisticasPlan(tareas, columnas, hoyISO) {
+    const porEstatus = {};
+    const conteoAsignado = {};
+    const lista = tareas || [];
+    lista.forEach(t => {
+      porEstatus[t.Estatus] = (porEstatus[t.Estatus] || 0) + 1;
+      if (ESTATUS_CERRADOS_UI.includes(t.Estatus)) return;
+      const asignados = (t.Asignados || []).length ? t.Asignados : [''];
+      asignados.forEach(c => { conteoAsignado[c] = (conteoAsignado[c] || 0) + 1; });
+    });
+    const porColumna = (columnas || []).slice().sort((a, b) => (a.Orden || 0) - (b.Orden || 0))
+      .map(c => ({ nombre: c.Nombre, n: lista.filter(t => t.ID_Columna === c.ID_Columna).length }));
+    const porAsignado = Object.keys(conteoAsignado).map(c => ({ correo: c, abiertas: conteoAsignado[c] }))
+      .sort((a, b) => (b.abiertas - a.abiertas) || ((a.correo === '') - (b.correo === '')) || a.correo.localeCompare(b.correo))
+      .slice(0, 10);
+    const vencidas = lista.filter(t => {
+      const f = formatearSoloFecha(t.Fecha_Límite);
+      return !ESTATUS_CERRADOS_UI.includes(t.Estatus) && !!f && f < hoyISO;
+    }).sort((a, b) => formatearSoloFecha(a.Fecha_Límite) < formatearSoloFecha(b.Fecha_Límite) ? -1 : 1);
+    return { porEstatus, porColumna, porAsignado, vencidas };
+  }
+
+  function destruirGraficasPlan() {
+    GRAFICAS_PLAN.forEach(g => { try { g.destroy(); } catch (e) { /* ya destruida */ } });
+    GRAFICAS_PLAN = [];
+  }
+
+  /** Tabla accesible con las mismas cifras de una gráfica (respaldo sin Chart.js). */
+  function tablaCifras(encabezado, filas) {
+    return html`<table class="table table-sm small mb-0"><thead><tr><th scope="col">${encabezado}</th><th scope="col" class="text-end">Tareas</th></tr></thead>
+      <tbody>${filas.map(f => html`<tr><td class="text-break">${f[0]}</td><td class="text-end">${f[1]}</td></tr>`)}</tbody></table>`;
+  }
+
+  function renderizarGraficosPlan() {
+    destruirGraficasPlan();
+    const cont = document.getElementById('plan-vista-graficos');
+    const tareas = PLAN_ACTUAL.tareas || [];
+    if (!tareas.length) {
+      cont.innerHTML = html`<div class="text-center text-muted py-5">No hay tareas en este plan para graficar.</div>`;
+      return;
+    }
+    const e = estadisticasPlan(tareas, PLAN_ACTUAL.columnas, hoyLocalISO());
+    const estatus = Object.keys(e.porEstatus);
+    const nombreAsignado = c => c ? nombrePersonaUI(c) : 'Sin asignar';
+    const conChart = typeof window.Chart === 'function';
+    const tarjeta = (titulo, id, tabla) => html`
+      <div class="col-12 col-lg-4"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="fw-bold mb-3">${titulo}</h6>
+        ${conChart ? html`<div style="height:240px"><canvas id="${id}" role="img" aria-label="${titulo}"></canvas></div>` : tabla}
+      </div></div></div>`;
+    cont.innerHTML = html`
+      <div class="row g-3 mb-3">
+        ${tarjeta('Progreso', 'grafica-plan-estatus', tablaCifras('Progreso', estatus.map(k => [k, e.porEstatus[k]])))}
+        ${tarjeta('Tareas por columna', 'grafica-plan-columnas', tablaCifras('Columna', e.porColumna.map(c => [c.nombre, c.n])))}
+        ${tarjeta('Tareas abiertas por persona', 'grafica-plan-asignados', tablaCifras('Persona', e.porAsignado.map(a => [nombreAsignado(a.correo), a.abiertas])))}
+      </div>
+      <div class="card border-0 shadow-sm"><div class="card-body">
+        <h6 class="fw-bold mb-2 text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Vencidas (${e.vencidas.length})</h6>
+        <div id="graficos-vencidas" class="list-group list-group-flush small">
+          ${e.vencidas.length ? e.vencidas.map(t => html`
+            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between gap-2" data-id="${t.ID_Acuerdo}">
+              <span class="text-break">${t.Título}</span><span class="text-danger text-nowrap">${formatearSoloFecha(t.Fecha_Límite)}</span>
+            </button>`) : html`<span class="text-muted">No hay tareas vencidas.</span>`}
+        </div>
+      </div></div>`;
+    cont.querySelectorAll('#graficos-vencidas [data-id]').forEach(b => b.addEventListener('click', () => navegarA('detalle-acuerdo', b.dataset.id)));
+    if (!conChart) return;
+    const opciones = extra => Object.assign({ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }, extra || {});
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-estatus'), {
+      type: 'doughnut',
+      data: { labels: estatus, datasets: [{ data: estatus.map(k => e.porEstatus[k]), backgroundColor: estatus.map(k => COLORES_ESTATUS_UI[k] || '#adb5bd') }] },
+      options: opciones({ plugins: { legend: { position: 'bottom' } } })
+    }));
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-columnas'), {
+      type: 'bar',
+      data: { labels: e.porColumna.map(c => c.nombre), datasets: [{ label: 'Tareas', data: e.porColumna.map(c => c.n), backgroundColor: colorSeguro(PLAN_ACTUAL.plan.Color), borderRadius: 4 }] },
+      options: opciones({ scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } })
+    }));
+    GRAFICAS_PLAN.push(new window.Chart(document.getElementById('grafica-plan-asignados'), {
+      type: 'bar',
+      data: { labels: e.porAsignado.map(a => nombreAsignado(a.correo)), datasets: [{ label: 'Abiertas', data: e.porAsignado.map(a => a.abiertas), backgroundColor: '#13285A', borderRadius: 4 }] },
+      options: opciones({ indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } })
+    }));
+  }
+
+  // ---------- MIGAS DE PAN ----------
+  /**
+   * Dibuja la ruta en un <nav>: migas = [{texto, vista?, parametro?}]. El último
+   * elemento es la página actual (sin enlace, aria-current="page").
+   */
+  function renderizarMigas(contenedorId, migas) {
+    const nav = document.getElementById(contenedorId);
+    if (!nav) return;
+    nav.innerHTML = html`<ol class="breadcrumb mb-0">${migas.map((m, i) => {
+      const ultimo = i === migas.length - 1;
+      if (ultimo) return html`<li class="breadcrumb-item active text-break" aria-current="page">${m.texto}</li>`;
+      return m.vista
+        ? html`<li class="breadcrumb-item"><a href="#" data-vista="${m.vista}" data-parametro="${m.parametro || ''}">${m.texto}</a></li>`
+        : html`<li class="breadcrumb-item">${m.texto}</li>`;
+    })}</ol>`;
+    nav.querySelectorAll('a[data-vista]').forEach(a => a.addEventListener('click', ev => {
+      ev.preventDefault();
+      navegarA(a.dataset.vista, a.dataset.parametro || null);
+    }));
+  }
+
+  function migasDePlan(plan) {
+    const migas = [{ texto: 'Planes', vista: 'planes' }];
+    if (plan.Origen === 'Proyecto' && plan.NombreProyecto) {
+      migas.push(CURRENT_USER.rol === 'Operador' ? { texto: plan.NombreProyecto } : { texto: plan.NombreProyecto, vista: 'proyectos' });
+    }
+    return migas;
+  }
+
+  /** Ruta del detalle: raíz según desde dónde se abrió, luego el plan y la tarea. */
+  function renderizarMigasDetalle(res) {
+    const origen = (typeof ORIGEN_DETALLE !== 'undefined' && ORIGEN_DETALLE && ORIGEN_DETALLE.vista) || '';
+    const raices = { 'acuerdos': { texto: 'Acuerdos', vista: 'acuerdos' }, 'mis-tareas': { texto: 'Mis tareas', vista: 'mis-tareas' } };
+    const migas = [raices[origen] || { texto: 'Planes', vista: 'planes' }];
+    if (res.plan) migas.push({ texto: res.plan.Nombre, vista: 'plan', parametro: res.plan.ID_Plan });
+    migas.push({ texto: res.acuerdo.ID_Acuerdo });
+    renderizarMigas('migas-detalle', migas);
+  }
+
+  // ---------- BUSCADOR GENERAL ----------
+  let SEQ_BUSQUEDA = 0;
+  let TEMPORIZADOR_BUSQUEDA = null;
+  let OPCIONES_BUSQUEDA = [];
+  let INDICE_BUSQUEDA = -1;
+  let FILTRO_TEXTO_ACUERDOS = '';
+
+  // Delegación en document: funciona aunque el DOM aún esté cargando.
+  function iniciarBuscadorGlobal() {
+    if (window.__BUSCADOR_ENLAZADO) return;
+    window.__BUSCADOR_ENLAZADO = true;
+    document.addEventListener('input', ev => {
+      if (!ev.target || ev.target.id !== 'buscador-global') return;
+      clearTimeout(TEMPORIZADOR_BUSQUEDA);
+      TEMPORIZADOR_BUSQUEDA = setTimeout(() => buscarAhora(ev.target.value), 300);
+    }, true);
+    document.addEventListener('keydown', ev => {
+      if (!ev.target || ev.target.id !== 'buscador-global') return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        if (!OPCIONES_BUSQUEDA.length) return;
+        ev.preventDefault();
+        const n = OPCIONES_BUSQUEDA.length;
+        INDICE_BUSQUEDA = ev.key === 'ArrowDown' ? (INDICE_BUSQUEDA + 1) % n : (INDICE_BUSQUEDA - 1 + n) % n;
+        marcarOpcionBusqueda();
+      } else if (ev.key === 'Enter') {
+        if (INDICE_BUSQUEDA >= 0) { ev.preventDefault(); activarOpcionBusqueda(INDICE_BUSQUEDA); }
+      } else if (ev.key === 'Escape') {
+        cerrarBuscador();
+      }
+    }, true);
+    document.addEventListener('click', ev => {
+      if (!ev.target.closest || !ev.target.closest('.buscador-global')) cerrarBuscador();
+    });
+  }
+
+  function cerrarBuscador() {
+    // Cancela la búsqueda pendiente y descarta respuestas en camino: no deben reabrir la lista.
+    clearTimeout(TEMPORIZADOR_BUSQUEDA);
+    SEQ_BUSQUEDA++;
+    const input = document.getElementById('buscador-global');
+    const lista = document.getElementById('buscador-resultados');
+    if (!input || !lista) return;
+    lista.classList.add('d-none');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    INDICE_BUSQUEDA = -1;
+  }
+
+  /** Busca de inmediato (sin esperar); descarta respuestas de búsquedas anteriores. */
+  function buscarAhora(texto) {
+    const q = String(texto || '').trim();
+    if (q.length < 2) { OPCIONES_BUSQUEDA = []; cerrarBuscador(); return; }
+    const seq = ++SEQ_BUSQUEDA;
+    API
+      .withSuccessHandler(function(r) { if (seq === SEQ_BUSQUEDA) renderizarResultadosBusqueda(r || {}, q); })
+      .withFailureHandler(function(err) { if (seq === SEQ_BUSQUEDA) mostrarToast(err.message || 'No se pudo buscar', true); })
+      .buscarGlobal(q);
+  }
+
+  function renderizarResultadosBusqueda(r, q) {
+    const input = document.getElementById('buscador-global');
+    const lista = document.getElementById('buscador-resultados');
+    OPCIONES_BUSQUEDA = [];
+    const opcion = (accion, contenido, extra) => {
+      const i = OPCIONES_BUSQUEDA.push(accion) - 1;
+      return html`<li role="option" id="buscador-op-${i}" data-indice="${i}" aria-selected="false" class="dropdown-item opcion-busqueda ${extra || ''}" ${accion.verTodos ? crudo('data-ver-todos="1"') : ''}>${contenido}</li>`;
+    };
+    const grupo = (titulo, items) => items.length ? html`<li role="presentation" class="dropdown-header">${titulo}</li>${items}` : '';
+    const planes = (r.planes || []).map(p => opcion({ vista: 'plan', parametro: p.ID_Plan },
+      html`<span class="punto-color me-2" style="background:${colorSeguro(p.Color)}"></span>${p.Nombre}${p.NombreProyecto ? html` <small class="text-muted">· ${p.NombreProyecto}</small>` : ''}`));
+    const proyectos = (r.proyectos || []).map(p => opcion(p.ID_Plan ? { vista: 'plan', parametro: p.ID_Plan } : { vista: 'proyectos' },
+      html`<i class="bi bi-folder2-open me-2"></i>${p.Nombre_Proyecto} <small class="text-muted">${p.ID_Proyecto}</small>`));
+    const acuerdos = (r.acuerdos || []).map(a => opcion({ vista: 'detalle-acuerdo', parametro: a.ID_Acuerdo },
+      html`<span class="fw-semibold me-1">${a.ID_Acuerdo}</span>${a.Título}<br><small class="text-muted">${a.Folio_Minuta ? a.Folio_Minuta + ' · ' : ''}${a.NombrePlan || 'Sin plan'} · ${a.Estatus}</small>`));
+    const total = planes.length + proyectos.length + acuerdos.length;
+    const verTodos = (r.acuerdos || []).length
+      ? opcion({ verTodos: true, texto: q }, html`<i class="bi bi-list-check me-2"></i>${r.hayMasAcuerdos ? 'Ver todos los acuerdos que coinciden…' : 'Ver estos acuerdos en la lista…'}`, 'ver-todos')
+      : '';
+    lista.innerHTML = total
+      ? html`${grupo('Planes', planes)}${grupo('Proyectos', proyectos)}${grupo('Acuerdos / tareas', acuerdos)}${verTodos}`
+      : html`<li role="presentation" class="dropdown-item-text text-muted small">Sin resultados para “${q}”.</li>`;
+    lista.querySelectorAll('[role="option"]').forEach(li => {
+      li.addEventListener('mousedown', ev => ev.preventDefault());
+      li.addEventListener('click', () => activarOpcionBusqueda(Number(li.dataset.indice)));
+    });
+    lista.classList.remove('d-none');
+    input.setAttribute('aria-expanded', 'true');
+    INDICE_BUSQUEDA = -1;
+    input.removeAttribute('aria-activedescendant');
+  }
+
+  function marcarOpcionBusqueda() {
+    const input = document.getElementById('buscador-global');
+    document.querySelectorAll('#buscador-resultados [role="option"]').forEach(li => {
+      const activa = Number(li.dataset.indice) === INDICE_BUSQUEDA;
+      li.setAttribute('aria-selected', activa ? 'true' : 'false');
+      li.classList.toggle('active', activa);
+      if (activa) { input.setAttribute('aria-activedescendant', li.id); if (li.scrollIntoView) li.scrollIntoView({ block: 'nearest' }); }
+    });
+  }
+
+  function activarOpcionBusqueda(i) {
+    const o = OPCIONES_BUSQUEDA[i];
+    if (!o) return;
+    cerrarBuscador();
+    if (o.verTodos) {
+      FILTRO_TEXTO_ACUERDOS = o.texto;
+      navegarA('acuerdos');
+      return;
+    }
+    navegarA(o.vista, o.parametro || null);
+  }
+
+  /** Aplica (una sola vez) el texto que llegó desde el buscador al filtro de Acuerdos. */
+  function aplicarFiltroTextoAcuerdos() {
+    if (!FILTRO_TEXTO_ACUERDOS) return false;
+    const campo = document.getElementById('filtro-acuerdo-busqueda');
+    if (campo) campo.value = FILTRO_TEXTO_ACUERDOS;
+    FILTRO_TEXTO_ACUERDOS = '';
+    return true;
+  }
+
+  iniciarBuscadorGlobal();
+
+  // ---------- MOVER A OTRO PLAN ----------
+  let DESTINOS_MOVER = [];
+
+  function abrirModalMoverPlan() {
+    if (!PANEL_ACTUAL || !PANEL_ACTUAL.acuerdo) return;
+    const selPlan = document.getElementById('mover-plan-destino');
+    const selCol = document.getElementById('mover-plan-columna');
+    selPlan.innerHTML = html`<option value="">Cargando planes...</option>`;
+    selCol.innerHTML = '';
+    API
+      .withSuccessHandler(function(planes) {
+        DESTINOS_MOVER = planes || [];
+        selPlan.innerHTML = DESTINOS_MOVER.length
+          ? html`<option value="">-- Elija un plan --</option>${DESTINOS_MOVER.map(p => html`<option value="${p.ID_Plan}">${p.Nombre}${p.NombreProyecto ? ' · ' + p.NombreProyecto : ''}</option>`)}`
+          : html`<option value="">No hay otros planes donde pueda mover la tarea</option>`;
+        alCambiarPlanMover();
+      })
+      .withFailureHandler(function(err) { mostrarToast(err.message || 'No se pudieron cargar los planes', true); })
+      .listarPlanesDestino(PANEL_ACTUAL.acuerdo.ID_Acuerdo);
+    const el = document.getElementById('modalMoverPlan');
+    if (el && window.bootstrap) {
+      const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(el) : new bootstrap.Modal(el);
+      modal.show();
+    }
+  }
+
+  function alCambiarPlanMover() {
+    const id = document.getElementById('mover-plan-destino').value;
+    const plan = DESTINOS_MOVER.find(p => p.ID_Plan === id);
+    const selCol = document.getElementById('mover-plan-columna');
+    selCol.innerHTML = plan ? html`${plan.columnas.map(c => html`<option value="${c.ID_Columna}">${c.Nombre}</option>`)}` : '';
+    selCol.disabled = !plan;
+    document.getElementById('btn-confirmar-mover-plan').disabled = !plan || !plan.columnas.length;
+  }
+
+  function confirmarMoverPlan() {
+    const a = PANEL_ACTUAL && PANEL_ACTUAL.acuerdo;
+    const idPlan = document.getElementById('mover-plan-destino').value;
+    const idCol = document.getElementById('mover-plan-columna').value;
+    if (!a || !idPlan || !idCol) { mostrarToast('Elija el plan y la columna destino.', true); return; }
+    const boton = document.getElementById('btn-confirmar-mover-plan');
+    boton.disabled = true;
+    API
+      .withSuccessHandler(function(r) {
+        boton.disabled = false;
+        const el = document.getElementById('modalMoverPlan');
+        const inst = window.bootstrap && bootstrap.Modal.getInstance ? bootstrap.Modal.getInstance(el) : null;
+        if (inst) inst.hide();
+        mostrarToast((r && r.message) || 'Tarea movida.');
+        cargarDetalleAcuerdo(a.ID_Acuerdo);
+      })
+      .withFailureHandler(function(err) { boton.disabled = false; mostrarToast(err.message || 'No se pudo mover la tarea', true); })
+      .moverTareaAPlan(a.ID_Acuerdo, idPlan, idCol, a.Version || '');
+  }
+</script>

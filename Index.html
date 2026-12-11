@@ -1,0 +1,149 @@
+<!-- INDEX.HTML -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Acuerdos de Dirección</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+
+  <!-- Spinner Global -->
+  <div id="spinner-overlay" class="d-none">
+    <div class="text-center">
+      <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
+        <span class="visually-hidden">Cargando...</span>
+      </div>
+      <div class="mt-2 text-primary fw-bold" id="spinner-message">Procesando...</div>
+    </div>
+  </div>
+
+  <!-- Layout Principal (Oculto antes de Login) -->
+  <div id="app-layout" class="d-none flex-grow-1 flex-column">
+
+    <!-- Navbar Superior -->
+    <nav class="navbar navbar-expand-xl navbar-dark bg-primary-custom shadow-sm sticky-top">
+      <div class="container-fluid px-3 px-lg-4">
+        <a class="navbar-brand d-flex align-items-center" href="#" onclick="navegarA('dashboard'); return false;" aria-label="Acuerdos de Dirección: ir a Gráficos" title="Acuerdos de Dirección">
+          <i class="bi bi-file-earmark-check-fill me-2 fs-4"></i>
+          <span class="d-xl-none">Acuerdos de Dirección</span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto mb-2 mb-xl-0">
+            <li class="nav-item" id="nav-item-mis-tareas">
+              <a class="nav-link nav-btn" id="nav-mis-tareas" href="#" onclick="navegarA('mis-tareas'); return false;">
+                <i class="bi bi-person-check me-1"></i> Mis tareas
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-planes">
+              <a class="nav-link nav-btn" id="nav-planes" href="#" onclick="navegarA('planes'); return false;">
+                <i class="bi bi-kanban me-1"></i> Planes
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-acuerdos">
+              <a class="nav-link nav-btn" id="nav-acuerdos" href="#" onclick="navegarA('acuerdos'); return false;">
+                <i class="bi bi-list-check me-1"></i> Acuerdos
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-proyectos">
+              <a class="nav-link nav-btn" id="nav-proyectos" href="#" onclick="navegarA('proyectos'); return false;">
+                <i class="bi bi-folder2-open me-1"></i> Proyectos
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-minutas">
+              <a class="nav-link nav-btn" id="nav-minutas" href="#" onclick="navegarA('minutas'); return false;">
+                <i class="bi bi-journal-text me-1"></i> Minutas
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-dashboard">
+              <a class="nav-link nav-btn" id="nav-dashboard" href="#" onclick="navegarA('dashboard'); return false;">
+                <i class="bi bi-bar-chart-line me-1"></i> Gráficos
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-usuarios">
+              <a class="nav-link nav-btn" id="nav-usuarios" href="#" onclick="navegarA('usuarios'); return false;">
+                <i class="bi bi-people me-1"></i> Usuarios
+              </a>
+            </li>
+            <li class="nav-item" id="nav-item-catalogos">
+              <a class="nav-link nav-btn" id="nav-catalogos" href="#" onclick="navegarA('catalogos'); return false;">
+                <i class="bi bi-tags me-1"></i> Catálogos
+              </a>
+            </li>
+          </ul>
+
+          <!-- Buscador general -->
+          <div class="buscador-global position-relative me-xl-3 my-2 my-xl-0" role="search">
+            <i class="bi bi-search buscador-icono" aria-hidden="true"></i>
+            <input type="search" id="buscador-global" class="form-control form-control-sm" placeholder="Buscar acuerdo, folio o plan..."
+                   autocomplete="off" role="combobox" aria-label="Buscar acuerdos, planes y proyectos" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="buscador-resultados" maxlength="100">
+            <ul id="buscador-resultados" class="dropdown-menu buscador-resultados d-none" role="listbox" aria-label="Resultados de la búsqueda"></ul>
+          </div>
+
+          <!-- Perfil de Usuario -->
+          <div class="d-flex align-items-center text-white">
+            <div class="me-3 text-end fs-7 usuario-barra text-truncate">
+              <div class="fw-bold" id="user-display-name">Cargando...</div>
+              <div class="text-white-50" id="user-display-role-sub">...</div>
+            </div>
+            <button class="btn btn-outline-light btn-sm rounded-pill px-3 text-nowrap" id="btn-salir" onclick="ejecutarLogout();">
+              <i class="bi bi-box-arrow-right me-1"></i> Salir
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Alert de Toasts / Mensajes -->
+    <div class="position-fixed top-0 end-0 p-3" style="z-index: 1100">
+      <div id="liveToast" class="toast align-items-center text-white border-0" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body" id="toast-message"></div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Contenedor Principal de Vistas -->
+    <main class="container-fluid py-4 px-3 px-lg-4 flex-grow-1">
+      <div id="view-container">
+        <!-- Vistas parciales inyectadas dinámicamente -->
+        <?!= include('MisTareas'); ?>
+        <?!= include('Planes'); ?>
+        <?!= include('Tablero'); ?>
+        <?!= include('Dashboard'); ?>
+        <?!= include('Proyectos'); ?>
+        <?!= include('Minutas'); ?>
+        <?!= include('Acuerdos'); ?>
+        <?!= include('DetalleAcuerdo'); ?>
+        <?!= include('Usuarios'); ?>
+        <?!= include('Catalogos'); ?>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-top py-3 text-center text-muted small mt-auto">
+      <div class="container">
+        <span>&copy; <?!= new Date().getFullYear(); ?> H. Ayuntamiento de Mérida — Dirección de Tecnologías</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Vista de Login (Fuera de app-layout) -->
+  <?!= include('Login'); ?>
+
+  <!-- Scripts Globales -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" integrity="sha384-HZZ/fukV+9G8gwTNjN7zQDG0Sp7MsZy5DDN6VfY3Be7V9dvQpEpR2jF2HlyFUUjU" crossorigin="anonymous"></script>
+  <?!= include('JavaScript'); ?>
+  <?!= include('JavaScriptPlanner'); ?>
+</body>
+</html>

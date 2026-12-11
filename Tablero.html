@@ -1,0 +1,66 @@
+<!-- TABLERO.HTML -->
+<div id="view-plan" class="app-view d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <nav aria-label="Ruta" id="migas-plan" class="migas mb-1"></nav>
+      <h3 class="fw-bold mb-1 d-flex align-items-center gap-2">
+        <span class="punto-color" id="tablero-color"></span><span id="tablero-nombre"></span>
+      </h3>
+      <p class="text-muted small mb-0" id="tablero-descripcion"></p>
+    </div>
+    <div class="d-flex gap-2" id="tablero-acciones"></div>
+  </div>
+  <ul class="nav nav-tabs mb-3" id="plan-pestanas" role="tablist" aria-label="Vistas del plan">
+    <li class="nav-item" role="presentation"><button type="button" class="nav-link active" role="tab" aria-selected="true" aria-controls="plan-vista-tablero" data-vista="tablero" onclick="cambiarVistaPlan('tablero')"><i class="bi bi-kanban me-1"></i>Tablero</button></li>
+    <li class="nav-item" role="presentation"><button type="button" class="nav-link" role="tab" aria-selected="false" aria-controls="plan-vista-lista" data-vista="lista" onclick="cambiarVistaPlan('lista')"><i class="bi bi-list-ul me-1"></i>Lista</button></li>
+    <li class="nav-item" role="presentation"><button type="button" class="nav-link" role="tab" aria-selected="false" aria-controls="plan-vista-calendario" data-vista="calendario" onclick="cambiarVistaPlan('calendario')"><i class="bi bi-calendar3 me-1"></i>Calendario</button></li>
+    <li class="nav-item" role="presentation"><button type="button" class="nav-link" role="tab" aria-selected="false" aria-controls="plan-vista-graficos" data-vista="graficos" onclick="cambiarVistaPlan('graficos')"><i class="bi bi-bar-chart me-1"></i>Gráficos</button></li>
+  </ul>
+  <div id="plan-vista-tablero" role="tabpanel">
+    <div class="tablero d-flex gap-3 pb-3" id="contenedor-tablero"></div>
+  </div>
+  <div id="plan-vista-lista" role="tabpanel" class="d-none"></div>
+  <div id="plan-vista-calendario" role="tabpanel" class="d-none"></div>
+  <div id="plan-vista-graficos" role="tabpanel" class="d-none"></div>
+</div>
+
+<!-- Modal Asignar personas -->
+<div class="modal fade" id="modalAsignar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary-custom text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-person-plus me-2"></i>Asignar personas</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="asignar-id-tarea">
+        <input type="search" class="form-control form-control-sm mb-2" id="asignar-filtro" aria-label="Buscar persona por nombre o correo" placeholder="Buscar por nombre o correo..." oninput="filtrarAsignables();">
+        <div id="lista-asignables" class="list-group small"></div>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary-custom rounded-pill px-4" onclick="guardarAsignados();">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Etiquetas del plan -->
+<div class="modal fade" id="modalEtiquetas" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary-custom text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-tags me-2"></i>Etiquetas del plan</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div id="lista-etiquetas-plan" class="mb-3"></div>
+        <div class="d-flex gap-2">
+          <input type="text" class="form-control form-control-sm" id="etiqueta-nueva-nombre" maxlength="40" placeholder="Nueva etiqueta" aria-label="Nombre de la nueva etiqueta">
+          <select class="form-select form-select-sm w-auto" id="etiqueta-nueva-color" aria-label="Color de la nueva etiqueta"></select>
+          <button type="button" class="btn btn-primary-custom btn-sm" onclick="crearEtiquetaUI();">Agregar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
