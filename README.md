@@ -72,21 +72,27 @@ Cree y pegue los contenidos de los siguientes archivos en el editor:
    - **Propiedad**: `SPREADSHEET_ID`
    - **Valor**: `[Su ID de Hoja de Cálculo]`
 
-### 4. Inicializar la Base de Datos y Garantizar Administrador
-1. En el editor de Apps Script, seleccione la función `inicializarBD` o `garantizarAdministradorPrincipal` en el archivo `Code.gs`.
-2. Haga clic en **Ejecutar**.
-3. Otorgue los permisos requeridos cuando Google los solicite.
-4. Esto creará o actualizará automáticamente el usuario Administrador del Sistema con rol `administrador` y estado activo.
+### 4. Inicializar la Base de Datos y crear el Administrador
+1. En el editor de Apps Script ejecute `inicializarBD` (crea hojas, catálogos y datos de ejemplo).
+2. En **Configuración del proyecto ➔ Propiedades del script** agregue:
+   - `ADMIN_EMAIL`: correo del administrador (si se omite, se usa el del propietario del script).
+   - `ADMIN_INITIAL_PASSWORD`: contraseña inicial (mínimo 8 caracteres, con letras y números).
+3. Ejecute `configurarAdministrador`. Solo crea el administrador si no existe ninguno activo y **borra** `ADMIN_INITIAL_PASSWORD` al terminar.
+4. Para recuperar el acceso de un administrador, defina de nuevo ambas propiedades y ejecute `restablecerPasswordAdministrador`.
+
+> Las funciones de configuración solo funcionan ejecutadas por el propietario del script; no pueden invocarse desde la aplicación web.
+> Nunca publique contraseñas en este repositorio.
 
 ---
 
-## 🔑 Credenciales del Administrador
+## 🔒 Seguridad
 
-- **Usuario Administrador**:
-  - **Correo**: `sakurazukamori21@gmail.com`
-  - **Contraseña**: `Admin123`
-  - **Rol**: `administrador`
-  - **Estado**: `Activo`
+- Contraseñas con SHA-256 iterado + salt (las cuentas antiguas se migran solas al iniciar sesión).
+- Bloqueo de 15 minutos tras 5 intentos fallidos de inicio de sesión.
+- Al desactivar un usuario o cambiar su rol, subdirección o contraseña, sus sesiones abiertas se cierran.
+- La sesión se guarda solo en la pestaña del navegador (`sessionStorage`).
+- Las evidencias se guardan en Drive **privadas**, compartidas solo con quien las sube y con los administradores activos.
+- Todo texto capturado se escapa al mostrarse (anti-XSS) y se neutraliza contra inyección de fórmulas en Sheets/Excel.
 
 ---
 

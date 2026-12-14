@@ -4,34 +4,47 @@
  */
 
 function doGet(e) {
-  try {
-    verificarEstructuraBD();
-  } catch (err) {
-    console.error('Error al verificar estructura de la BD en doGet: ' + err.message);
-  }
-
+  // Ya no se verifica la estructura ni se toca la cuenta de administrador en cada visita:
+  // antes doGet restablecía la contraseña del administrador a un valor público.
   var template = HtmlService.createTemplateFromFile('Index');
   return template.evaluate()
       .setTitle('Control Machete - Gestión de Auditorías')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
-function include(filename) {
+/** Solo permite incluir las plantillas propias de la app. */
+function include_(filename) {
+  var permitidos = ['Styles', 'JavaScript'];
+  if (permitidos.indexOf(filename) === -1) throw new Error('Plantilla no permitida.');
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+/**
+ * Las funciones de configuración (inicializarBD, configurarAdministrador...) deben poder ejecutarse
+ * desde el editor, por lo que no pueden ser privadas. Esta verificación impide que un visitante de la
+ * aplicación web las invoque con google.script.run: solo el propietario del script pasa.
+ */
+function requerirPropietario_() {
+  var activo = '';
+  try { activo = Session.getActiveUser().getEmail(); } catch (e) {}
+  var efectivo = Session.getEffectiveUser().getEmail();
+  if (!activo || activo.toLowerCase() !== String(efectivo).toLowerCase()) {
+    throw new Error('Esta operación solo puede ejecutarse desde el editor de Apps Script por el propietario.');
+  }
 }
 
 /**
  * Retrieves or establishes the target Spreadsheet database.
  */
-function getSpreadsheet() {
+function getSpreadsheet_() {
   var sp = PropertiesService.getScriptProperties();
   var id = sp.getProperty('SPREADSHEET_ID');
   if (id) {
     try {
       return SpreadsheetApp.openById(id);
     } catch (e) {
-      console.warn('Could not open spreadsheet by script property ID: ' + id);
+      console.warn('No se pudo abrir la hoja configurada en SPREADSHEET_ID.');
     }
   }
 
@@ -44,79 +57,61 @@ function getSpreadsheet() {
   throw new Error('No hay una hoja de cálculo vinculada. Ejecute inicializarBD() o guarde SPREADSHEET_ID en Propiedades del Script.');
 }
 
+var ESQUEMAS_BD_ = {
+  'Lotes': ['LoteID', 'NombreLote', 'Descripcion', 'Activo', 'FechaCreacion', 'CreadoPor'],
+  'Preguntas': ['QuestionID', 'LoteID', 'No', 'Categoria', 'Subcategoria', 'Pregunta', 'FundamentoLegal', 'Activa', 'FechaCreacion', 'FechaModificacion'],
+  'Subdirecciones': ['SubdireccionID', 'Nombre', 'Activa', 'FechaCreacion'],
+  'Usuarios': ['UsuarioID', 'Email', 'Nombre', 'PasswordHash', 'Salt', 'Rol', 'SubdireccionID', 'Activo', 'FechaCreacion', 'FechaModificacion', 'CreadoPor'],
+  'Asignaciones': ['AsignacionID', 'QuestionID', 'LoteID', 'SubdireccionID', 'Activa', 'FechaAsignacion', 'AsignadoPor'],
+  'Respuestas': ['RespuestaID', 'QuestionID', 'SubdireccionID', 'UsuarioID', 'Respuesta', 'EvidenciaTextual', 'EvidenciaDocumental', 'Observaciones', 'NivelRiesgo', 'UsuarioQueRespondio', 'FechaCreacion', 'FechaUltimaModificacion', 'EstadoRevision', 'ObservacionAdmin', 'RevisadoPor', 'FechaRevision', 'EvidenciaFileID'],
+  'Catalogos': ['Tipo', 'Valor', 'Activo'],
+  'Logs': ['Fecha', 'Usuario', 'Accion', 'Detalle']
+};
+
 /**
- * Verifies that all required sheets exist and contain all expected header columns.
- * Missing sheets are created and missing columns are appended without losing existing data.
+ * Verifica que existan todas las hojas y columnas esperadas (crea las que falten sin perder datos).
+ * Ejecutar desde el editor.
  */
 function verificarEstructuraBD() {
-  var ss = getSpreadsheet();
+  requerirPropietario_();
+  verificarEstructuraBD_();
+}
 
-  var schemas = {
-    'Lotes': ['LoteID', 'NombreLote', 'Descripcion', 'Activo', 'FechaCreacion', 'CreadoPor'],
-    'Preguntas': ['QuestionID', 'LoteID', 'No', 'Categoria', 'Subcategoria', 'Pregunta', 'FundamentoLegal', 'Activa', 'FechaCreacion', 'FechaModificacion'],
-    'Subdirecciones': ['SubdireccionID', 'Nombre', 'Activa', 'FechaCreacion'],
-    'Usuarios': ['UsuarioID', 'Email', 'Nombre', 'PasswordHash', 'Salt', 'Rol', 'SubdireccionID', 'Activo', 'FechaCreacion', 'FechaModificacion', 'CreadoPor'],
-    'Asignaciones': ['AsignacionID', 'QuestionID', 'LoteID', 'SubdireccionID', 'Activa', 'FechaAsignacion', 'AsignadoPor'],
-    'Respuestas': ['RespuestaID', 'QuestionID', 'SubdireccionID', 'UsuarioID', 'Respuesta', 'EvidenciaTextual', 'EvidenciaDocumental', 'Observaciones', 'NivelRiesgo', 'UsuarioQueRespondio', 'FechaCreacion', 'FechaUltimaModificacion', 'EstadoRevision', 'ObservacionAdmin', 'RevisadoPor', 'FechaRevision'],
-    'Catalogos': ['Tipo', 'Valor', 'Activo'],
-    'Logs': ['Fecha', 'Usuario', 'Accion', 'Detalle']
-  };
-
-  for (var sheetName in schemas) {
-    var expectedHeaders = schemas[sheetName];
+function verificarEstructuraBD_() {
+  var ss = getSpreadsheet_();
+  for (var sheetName in ESQUEMAS_BD_) {
+    var expectedHeaders = ESQUEMAS_BD_[sheetName];
     var sheet = ss.getSheetByName(sheetName);
+    if (!sheet) sheet = ss.insertSheet(sheetName);
 
-    if (!sheet) {
-      sheet = ss.insertSheet(sheetName);
+    if (sheet.getLastRow() === 0) {
       sheet.appendRow(expectedHeaders);
       sheet.getRange(1, 1, 1, expectedHeaders.length)
-           .setFontWeight('bold')
-           .setBackground('#2B3A42')
-           .setFontColor('#FFFFFF');
-    } else {
-      var lastRow = sheet.getLastRow();
-      if (lastRow === 0) {
-        sheet.appendRow(expectedHeaders);
-        sheet.getRange(1, 1, 1, expectedHeaders.length)
-             .setFontWeight('bold')
-             .setBackground('#2B3A42')
-             .setFontColor('#FFFFFF');
-      } else {
-        var lastCol = sheet.getLastColumn();
-        var currentHeaders = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+           .setFontWeight('bold').setBackground('#2B3A42').setFontColor('#FFFFFF');
+      continue;
+    }
 
-        // Find missing columns
-        var missingHeaders = expectedHeaders.filter(function(h) {
-          return currentHeaders.indexOf(h) === -1;
-        });
-
-        if (missingHeaders.length > 0) {
-          var startCol = lastCol + 1;
-          for (var i = 0; i < missingHeaders.length; i++) {
-            var colIndex = startCol + i;
-            sheet.getRange(1, colIndex).setValue(missingHeaders[i])
-                 .setFontWeight('bold')
-                 .setBackground('#2B3A42')
-                 .setFontColor('#FFFFFF');
-          }
-        }
+    var lastCol = sheet.getLastColumn();
+    var currentHeaders = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+    for (var i = 0; i < expectedHeaders.length; i++) {
+      // Las escrituras del sistema usan la posición de columna: el orden debe coincidir.
+      if (currentHeaders[i] !== undefined && currentHeaders[i] !== '' && currentHeaders[i] !== expectedHeaders[i]) {
+        throw new Error('La hoja "' + sheetName + '" tiene la columna ' + (i + 1) + ' = "' + currentHeaders[i] +
+                        '" pero se esperaba "' + expectedHeaders[i] + '". Corrija el orden de columnas antes de continuar.');
+      }
+      if (currentHeaders[i] === undefined || currentHeaders[i] === '') {
+        sheet.getRange(1, i + 1).setValue(expectedHeaders[i])
+             .setFontWeight('bold').setBackground('#2B3A42').setFontColor('#FFFFFF');
       }
     }
-  }
-
-  // Ensure Admin account sakurazukamori21@gmail.com is present and valid
-  try {
-    garantizarAdministradorPrincipal();
-  } catch (e) {
-    console.error('Error al verificar administrador principal: ' + e.message);
   }
 }
 
 /**
  * Gets or creates a sheet by name defensively.
  */
-function getSheetSafe(sheetName) {
-  var ss = getSpreadsheet();
+function getSheetSafe_(sheetName) {
+  var ss = getSpreadsheet_();
   var sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
     sheet = ss.insertSheet(sheetName);
@@ -125,70 +120,77 @@ function getSheetSafe(sheetName) {
 }
 
 /**
- * Guarantees that system administrator sakurazukamori21@gmail.com exists with password Admin123, role administrador and active state.
+ * Crea la cuenta de administrador inicial SOLO si no existe ningún administrador activo.
+ * Nunca restablece contraseñas existentes. Ejecutar desde el editor.
+ *
+ * Antes de ejecutarla, defina en Propiedades del script:
+ *   ADMIN_EMAIL               correo del administrador (opcional: por defecto, el propietario del script)
+ *   ADMIN_INITIAL_PASSWORD    contraseña inicial (mín. 8 caracteres, letras y números)
+ * La propiedad ADMIN_INITIAL_PASSWORD se borra automáticamente al terminar.
  */
-function garantizarAdministradorPrincipal() {
+function configurarAdministrador() {
+  requerirPropietario_();
+  var sp = PropertiesService.getScriptProperties();
+  var email = (sp.getProperty('ADMIN_EMAIL') || Session.getEffectiveUser().getEmail()).toLowerCase().trim();
+  var password = sp.getProperty('ADMIN_INITIAL_PASSWORD');
+
+  var users = getSheetObjects_('Usuarios');
+  var hayAdmin = users.some(function(u) { return u.Rol === 'administrador' && esActivo_(u.Activo); });
+  if (hayAdmin) {
+    sp.deleteProperty('ADMIN_INITIAL_PASSWORD');
+    return { success: true, message: 'Ya existe un administrador activo. No se hizo ningún cambio.' };
+  }
+  if (!password) {
+    throw new Error('Defina la propiedad del script ADMIN_INITIAL_PASSWORD antes de ejecutar esta función.');
+  }
+  validarPasswordNueva_(password);
+
   var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
   try {
-    lock.waitLock(10000);
-    var targetEmail = 'sakurazukamori21@gmail.com';
-    var targetPassword = 'Admin123';
-    var targetRol = 'administrador';
-
-    var sheet = getSheetSafe('Usuarios');
-    var users = getSheetObjects('Usuarios');
-    var existingUser = null;
-
-    for (var i = 0; i < users.length; i++) {
-      if (String(users[i].Email).toLowerCase().trim() === targetEmail.toLowerCase().trim()) {
-        existingUser = users[i];
-        break;
-      }
-    }
-
+    var sheet = getSheetSafe_('Usuarios');
+    var salt = Utilities.getUuid();
     var now = new Date().toISOString();
-
-    if (existingUser) {
-      var rIdx = existingUser._rowIndex;
-      var newSalt = Utilities.getUuid();
-      var newHash = hashPasswordWithSalt(targetPassword, newSalt);
-
-      sheet.getRange(rIdx, 2).setValue(targetEmail);
-      sheet.getRange(rIdx, 4).setValue(newHash);
-      sheet.getRange(rIdx, 5).setValue(newSalt);
-      sheet.getRange(rIdx, 6).setValue(targetRol);
-      sheet.getRange(rIdx, 8).setValue(true);
-      sheet.getRange(rIdx, 10).setValue(now);
-
-      logAccion('Sistema', 'Garantizar Administrador', 'Usuario ' + targetEmail + ' actualizado a Administrador activo.');
-      return { success: true, message: 'Administrador ' + targetEmail + ' actualizado exitosamente.' };
+    var existente = users.filter(function(u) { return String(u.Email).toLowerCase().trim() === email; })[0];
+    if (existente) {
+      sheet.getRange(existente._rowIndex, 4, 1, 5).setValues([[hashPassword_(password, salt), salt, 'administrador', existente.SubdireccionID || '', true]]);
+      sheet.getRange(existente._rowIndex, 10).setValue(now);
+      invalidarSesionesUsuario_(existente.UsuarioID);
     } else {
-      var newID = 'USR-' + ('000' + (users.length + 1)).slice(-3);
-      var salt = Utilities.getUuid();
-      var hash = hashPasswordWithSalt(targetPassword, salt);
-
-      sheet.appendRow([
-        newID,
-        targetEmail,
-        'Administrador del Sistema',
-        hash,
-        salt,
-        targetRol,
-        '',
-        true,
-        now,
-        now,
-        'Sistema'
-      ]);
-
-      logAccion('Sistema', 'Garantizar Administrador', 'Usuario ' + targetEmail + ' creado como Administrador activo.');
-      return { success: true, message: 'Administrador ' + targetEmail + ' creado exitosamente.' };
+      sheet.appendRow([siguienteId_(users, 'UsuarioID', 'USR-'), celda_(email), 'Administrador del Sistema',
+                       hashPassword_(password, salt), salt, 'administrador', '', true, now, now, 'Sistema']);
     }
-  } catch (e) {
-    console.error('Error al garantizar administrador principal: ' + e.message);
-    return { success: false, message: e.message };
+    logAccion_('Sistema', 'Configurar Administrador', 'Administrador inicial configurado: ' + email);
   } finally {
     lock.releaseLock();
+    sp.deleteProperty('ADMIN_INITIAL_PASSWORD');
+  }
+  return { success: true, message: 'Administrador ' + email + ' configurado.' };
+}
+
+/**
+ * Restablece la contraseña de un administrador existente. Ejecutar desde el editor después de
+ * definir ADMIN_EMAIL y ADMIN_INITIAL_PASSWORD en Propiedades del script.
+ */
+function restablecerPasswordAdministrador() {
+  requerirPropietario_();
+  var sp = PropertiesService.getScriptProperties();
+  var email = (sp.getProperty('ADMIN_EMAIL') || '').toLowerCase().trim();
+  var password = sp.getProperty('ADMIN_INITIAL_PASSWORD');
+  try {
+    if (!email || !password) throw new Error('Defina ADMIN_EMAIL y ADMIN_INITIAL_PASSWORD en Propiedades del script.');
+    validarPasswordNueva_(password);
+    var u = getSheetObjects_('Usuarios').filter(function(x) { return String(x.Email).toLowerCase().trim() === email; })[0];
+    if (!u) throw new Error('No existe un usuario con el correo ' + email);
+    var salt = Utilities.getUuid();
+    var sheet = getSheetSafe_('Usuarios');
+    sheet.getRange(u._rowIndex, 4, 1, 2).setValues([[hashPassword_(password, salt), salt]]);
+    sheet.getRange(u._rowIndex, 10).setValue(new Date().toISOString());
+    invalidarSesionesUsuario_(u.UsuarioID);
+    logAccion_('Sistema', 'Restablecer contraseña', 'Contraseña restablecida para ' + email);
+    return { success: true, message: 'Contraseña restablecida para ' + email };
+  } finally {
+    sp.deleteProperty('ADMIN_INITIAL_PASSWORD');
   }
 }
 
@@ -196,8 +198,10 @@ function garantizarAdministradorPrincipal() {
  * Initializes database sheets and seeds default initial data.
  */
 function inicializarBD() {
-  verificarEstructuraBD();
-  var ss = getSpreadsheet();
+  requerirPropietario_();
+  verificarEstructuraBD_();
+  var ss = getSpreadsheet_();
+  var creador = Session.getEffectiveUser().getEmail();
 
   // Seed Catalogos
   var catSheet = ss.getSheetByName('Catalogos');
@@ -212,6 +216,7 @@ function inicializarBD() {
       ['NivelRiesgo', 'Bajo', true],
       ['NivelRiesgo', 'No Aplica', true],
       ['EstadoRevision', 'Pendiente', true],
+      ['EstadoRevision', 'Borrador', true],
       ['EstadoRevision', 'Enviada', true],
       ['EstadoRevision', 'En revisión', true],
       ['EstadoRevision', 'Observada', true],
@@ -250,7 +255,7 @@ function inicializarBD() {
       'Lote inicial de preguntas de auditoría interna basadas en Excel Control Machete',
       true,
       new Date().toISOString(),
-      'sakurazukamori21@gmail.com'
+      creador
     ]);
 
     var pregSheet = ss.getSheetByName('Preguntas');
@@ -264,20 +269,20 @@ function inicializarBD() {
     });
 
     var asigSheet = ss.getSheetByName('Asignaciones');
-    asigSheet.appendRow(['ASIG-001', 'LOTE-001-001', loteID, 'SUB-001', true, new Date().toISOString(), 'sakurazukamori21@gmail.com']);
-    asigSheet.appendRow(['ASIG-002', 'LOTE-001-002', loteID, 'SUB-002', true, new Date().toISOString(), 'sakurazukamori21@gmail.com']);
-    asigSheet.appendRow(['ASIG-003', 'LOTE-001-003', loteID, 'SUB-003', true, new Date().toISOString(), 'sakurazukamori21@gmail.com']);
+    asigSheet.appendRow(['ASIG-001', 'LOTE-001-001', loteID, 'SUB-001', true, new Date().toISOString(), creador]);
+    asigSheet.appendRow(['ASIG-002', 'LOTE-001-002', loteID, 'SUB-002', true, new Date().toISOString(), creador]);
+    asigSheet.appendRow(['ASIG-003', 'LOTE-001-003', loteID, 'SUB-003', true, new Date().toISOString(), creador]);
   }
 
-  logAccion('Sistema', 'Inicialización', 'Base de datos inicializada correctamente');
-  return { success: true, message: 'Base de datos e inicialización completadas con éxito.' };
+  logAccion_('Sistema', 'Inicialización', 'Base de datos inicializada correctamente');
+  return { success: true, message: 'Base de datos inicializada. Ahora ejecute configurarAdministrador() si aún no hay administrador.' };
 }
 
 /**
  * Reads full sheet rows as arrays of objects using headers as keys.
  */
-function getSheetObjects(sheetName) {
-  var sheet = getSheetSafe(sheetName);
+function getSheetObjects_(sheetName) {
+  var sheet = getSheetSafe_(sheetName);
   var data = sheet.getDataRange().getValues();
   if (data.length <= 1) return [];
 
@@ -301,11 +306,48 @@ function getSheetObjects(sheetName) {
 /**
  * Appends a log entry to Logs sheet.
  */
-function logAccion(usuario, accion, detalle) {
+function logAccion_(usuario, accion, detalle) {
   try {
-    var sheet = getSheetSafe('Logs');
-    sheet.appendRow([new Date().toISOString(), usuario || 'Anonimo', accion, detalle]);
+    var sheet = getSheetSafe_('Logs');
+    sheet.appendRow([new Date().toISOString(), celda_(usuario || 'Anonimo'), celda_(accion), celda_(String(detalle || '').slice(0, 2000))]);
   } catch (e) {
     console.error('Error al registrar log: ' + e.message);
   }
+}
+
+/**
+ * Neutraliza la inyección de fórmulas en Google Sheets / Excel: un texto que empieza con
+ * = + - @ se guardaría como fórmula (p. ej. =IMPORTXML(...) podría filtrar datos).
+ */
+function celda_(valor, maxLen) {
+  if (valor === null || valor === undefined) return '';
+  if (typeof valor === 'number' || typeof valor === 'boolean') return valor;
+  var s = String(valor);
+  if (maxLen && s.length > maxLen) s = s.slice(0, maxLen);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return s;
+}
+
+/** Texto obligatorio con longitud máxima. */
+function textoReq_(valor, nombre, maxLen) {
+  var s = String(valor === undefined || valor === null ? '' : valor).trim();
+  if (!s) throw new Error('El campo "' + nombre + '" es obligatorio.');
+  if (s.length > maxLen) throw new Error('El campo "' + nombre + '" excede ' + maxLen + ' caracteres.');
+  return s;
+}
+
+/** Siguiente ID secuencial basado en el máximo existente (no en el número de filas). */
+function siguienteId_(lista, campo, prefijo, digitos) {
+  digitos = digitos || 3;
+  var max = 0;
+  lista.forEach(function(x) {
+    var v = String(x[campo] || '');
+    if (v.indexOf(prefijo) === 0) {
+      var n = parseInt(v.slice(prefijo.length), 10);
+      if (!isNaN(n) && n > max) max = n;
+    }
+  });
+  var num = String(max + 1);
+  while (num.length < digitos) num = '0' + num;
+  return prefijo + num;
 }

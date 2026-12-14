@@ -8,9 +8,32 @@
     subdirecciones: [],
     preguntas: [],
     seguimiento: [],
+    misPreguntas: [],
     activeLoteID: null,
     importRecords: []
   };
+
+  // ---- Utilidades de seguridad (evitan XSS al construir HTML) ----
+  // esc(): escapa texto para insertarlo en HTML o en atributos.
+  function esc(v) {
+    if (v === null || v === undefined) return '';
+    return String(v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  // jsArg(): valor como literal JS seguro dentro de un atributo onclick="..."
+  function jsArg(v) {
+    return esc(JSON.stringify(v === undefined ? null : v));
+  }
+  // safeUrl(): solo enlaces https de Google Drive/Docs.
+  function safeUrl(u) {
+    u = String(u || '');
+    return /^https:\/\/(drive|docs)\.google\.com\//.test(u) ? u : '';
+  }
+  var SESSION_STORE = window.sessionStorage;
 
   document.addEventListener('DOMContentLoaded', function() {
     initApp();
@@ -18,8 +41,8 @@
 
   function initApp() {
     // Check saved session token in localStorage
-    var savedToken = localStorage.getItem('cm_session_token');
-    var savedUser = localStorage.getItem('cm_session_user');
+    var savedToken = SESSION_STORE.getItem('cm_session_token');
+    var savedUser = SESSION_STORE.getItem('cm_session_user');
 
     if (savedToken && savedUser) {
       try {
@@ -29,8 +52,8 @@
         navigateTo('dashboard');
         return;
       } catch(e) {
-        localStorage.removeItem('cm_session_token');
-        localStorage.removeItem('cm_session_user');
+        SESSION_STORE.removeItem('cm_session_token');
+        SESSION_STORE.removeItem('cm_session_user');
       }
     }
 
@@ -135,8 +158,8 @@
         if (res.success) {
           AppState.token = res.token;
           AppState.user = res.usuario;
-          localStorage.setItem('cm_session_token', res.token);
-          localStorage.setItem('cm_session_user', JSON.stringify(res.usuario));
+          SESSION_STORE.setItem('cm_session_token', res.token);
+          SESSION_STORE.setItem('cm_session_user', JSON.stringify(res.usuario));
           setupUserInterface();
           navigateTo('dashboard');
         } else {
@@ -155,8 +178,8 @@
     google.script.run
       .withSuccessHandler(function() {
         hideLoader();
-        localStorage.removeItem('cm_session_token');
-        localStorage.removeItem('cm_session_user');
+        SESSION_STORE.removeItem('cm_session_token');
+        SESSION_STORE.removeItem('cm_session_user');
         AppState.token = null;
         AppState.user = null;
         document.getElementById('app-main-layout').classList.add('hidden');
@@ -164,8 +187,8 @@
       })
       .withFailureHandler(function() {
         hideLoader();
-        localStorage.removeItem('cm_session_token');
-        localStorage.removeItem('cm_session_user');
+        SESSION_STORE.removeItem('cm_session_token');
+        SESSION_STORE.removeItem('cm_session_user');
         AppState.token = null;
         AppState.user = null;
         document.getElementById('app-main-layout').classList.add('hidden');
@@ -214,12 +237,12 @@
       } else {
         data.avanceSubdirecciones.forEach(function(item) {
           var tr = document.createElement('tr');
-          tr.innerHTML = '<td>' + item.nombre + '</td>' +
-            '<td>' + item.respondidas + ' / ' + item.total + '</td>' +
-            '<td>' + item.aceptadas + '</td>' +
+          tr.innerHTML = '<td>' + esc(item.nombre) + '</td>' +
+            '<td>' + esc(item.respondidas) + ' / ' + esc(item.total) + '</td>' +
+            '<td>' + esc(item.aceptadas) + '</td>' +
             '<td>' +
               '<div class="progress" style="height: 20px;">' +
-                '<div class="progress-bar bg-success" role="progressbar" style="width: ' + item.porcentaje + '%;">' + item.porcentaje + '%</div>' +
+                '<div class="progress-bar bg-success" role="progressbar" style="width: ' + Number(item.porcentaje || 0) + '%;">' + Number(item.porcentaje || 0) + '%</div>' +
               '</div>' +
             '</td>';
           subBody.appendChild(tr);
@@ -298,15 +321,15 @@
     lotes.forEach(function(l) {
       var tr = document.createElement('tr');
       var badge = l.Activo ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-secondary">Inactivo</span>';
-      tr.innerHTML = '<td><strong>' + l.LoteID + '</strong></td>' +
-        '<td>' + l.NombreLote + '</td>' +
-        '<td>' + (l.Descripcion || '-') + '</td>' +
-        '<td><span class="badge bg-info text-dark">' + l.TotalPreguntas + ' preguntas</span></td>' +
+      tr.innerHTML = '<td><strong>' + esc(l.LoteID) + '</strong></td>' +
+        '<td>' + esc(l.NombreLote) + '</td>' +
+        '<td>' + esc(l.Descripcion || '-') + '</td>' +
+        '<td><span class="badge bg-info text-dark">' + esc(l.TotalPreguntas) + ' preguntas</span></td>' +
         '<td>' + badge + '</td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-outline-primary me-1" onclick="verPreguntasLote(\'' + l.LoteID + '\')"><i class="bi bi-eye"></i> Preguntas</button>' +
-          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarLote(\'' + l.LoteID + '\')"><i class="bi bi-pencil"></i></button>' +
-          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoLote(\'' + l.LoteID + '\', ' + (!l.Activo) + ')">' + (l.Activo ? 'Desactivar' : 'Activar') + '</button>' +
+          '<button class="btn btn-sm btn-outline-primary me-1" onclick="verPreguntasLote(' + jsArg(l.LoteID) + ')"><i class="bi bi-eye"></i> Preguntas</button>' +
+          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarLote(' + jsArg(l.LoteID) + ')"><i class="bi bi-pencil"></i></button>' +
+          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoLote(' + jsArg(l.LoteID) + ', ' + (!l.Activo) + ')">' + (l.Activo ? 'Desactivar' : 'Activar') + '</button>' +
         '</td>';
       tbody.appendChild(tr);
     });
@@ -319,7 +342,7 @@
       if (sel) {
         sel.innerHTML = '<option value="">-- Seleccionar Lote --</option>';
         lotes.forEach(function(l) {
-          sel.innerHTML += '<option value="' + l.LoteID + '">' + l.LoteID + ' - ' + l.NombreLote + '</option>';
+          sel.innerHTML += '<option value="' + esc(l.LoteID) + '">' + esc(l.LoteID) + ' - ' + esc(l.NombreLote) + '</option>';
         });
       }
     });
@@ -427,12 +450,12 @@
     preguntas.forEach(function(p) {
       var tr = document.createElement('tr');
       var badge = p.Activa ? '<span class="badge bg-success">Activa</span>' : '<span class="badge bg-secondary">Inactiva</span>';
-      tr.innerHTML = '<td><strong>' + p.QuestionID + '</strong></td>' +
-        '<td>' + p.No + '</td>' +
-        '<td><span class="badge bg-light text-dark border">' + p.Categoria + '</span></td>' +
-        '<td>' + p.Subcategoria + '</td>' +
-        '<td>' + p.Pregunta + '</td>' +
-        '<td><small class="text-muted">' + (p.FundamentoLegal || 'N/A') + '</small></td>' +
+      tr.innerHTML = '<td><strong>' + esc(p.QuestionID) + '</strong></td>' +
+        '<td>' + esc(p.No) + '</td>' +
+        '<td><span class="badge bg-light text-dark border">' + esc(p.Categoria) + '</span></td>' +
+        '<td>' + esc(p.Subcategoria) + '</td>' +
+        '<td>' + esc(p.Pregunta) + '</td>' +
+        '<td><small class="text-muted">' + esc(p.FundamentoLegal || 'N/A') + '</small></td>' +
         '<td>' + badge + '</td>';
       tbody.appendChild(tr);
     });
@@ -559,14 +582,14 @@
     AppState.importRecords.forEach(function(rec, index) {
       var tr = document.createElement('tr');
       var statusBadge = rec.issues.length > 0
-        ? '<span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle"></i> ' + rec.issues.join(', ') + '</span>'
+        ? '<span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle"></i> ' + esc(rec.issues.join(', ')) + '</span>'
         : '<span class="badge bg-success"><i class="bi bi-check-lg"></i> Correcto</span>';
 
-      tr.innerHTML = '<td><input type="text" class="form-control form-control-sm" id="imp-no-' + index + '" value="' + rec.no + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
-        '<td><input type="text" class="form-control form-control-sm" id="imp-cat-' + index + '" value="' + rec.categoria + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
-        '<td><input type="text" class="form-control form-control-sm" id="imp-sub-' + index + '" value="' + rec.subcategoria + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
-        '<td><textarea class="form-control form-control-sm" id="imp-preg-' + index + '" rows="2" onchange="actualizarRecordImportManual(' + index + ')">' + rec.pregunta + '</textarea></td>' +
-        '<td><input type="text" class="form-control form-control-sm" id="imp-fund-' + index + '" value="' + rec.fundamentoLegal + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
+      tr.innerHTML = '<td><input type="text" class="form-control form-control-sm" id="imp-no-' + index + '" value="' + esc(rec.no) + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
+        '<td><input type="text" class="form-control form-control-sm" id="imp-cat-' + index + '" value="' + esc(rec.categoria) + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
+        '<td><input type="text" class="form-control form-control-sm" id="imp-sub-' + index + '" value="' + esc(rec.subcategoria) + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
+        '<td><textarea class="form-control form-control-sm" id="imp-preg-' + index + '" rows="2" onchange="actualizarRecordImportManual(' + index + ')">' + esc(rec.pregunta) + '</textarea></td>' +
+        '<td><input type="text" class="form-control form-control-sm" id="imp-fund-' + index + '" value="' + esc(rec.fundamentoLegal) + '" onchange="actualizarRecordImportManual(' + index + ')"></td>' +
         '<td>' + statusBadge + '</td>';
 
       tbody.appendChild(tr);
@@ -679,8 +702,8 @@
       if (!s.Activa) return;
       var div = document.createElement('div');
       div.className = 'form-check col-md-6 mb-2';
-      div.innerHTML = '<input class="form-check-input check-subdireccion" type="checkbox" value="' + s.SubdireccionID + '" id="sub_chk_' + s.SubdireccionID + '">' +
-        '<label class="form-check-label" for="sub_chk_' + s.SubdireccionID + '">' + s.Nombre + '</label>';
+      div.innerHTML = '<input class="form-check-input check-subdireccion" type="checkbox" value="' + esc(s.SubdireccionID) + '" id="sub_chk_' + esc(s.SubdireccionID) + '">' +
+        '<label class="form-check-label" for="sub_chk_' + esc(s.SubdireccionID) + '">' + esc(s.Nombre) + '</label>';
       container.appendChild(div);
     });
   }
@@ -717,14 +740,14 @@
     preguntas.forEach(function(p) {
       var tr = document.createElement('tr');
       var badgeSub = p.SubdireccionesAsignadas !== 'Sin asignar'
-        ? '<span class="badge bg-info text-dark">' + p.SubdireccionesAsignadas + '</span>'
+        ? '<span class="badge bg-info text-dark">' + esc(p.SubdireccionesAsignadas) + '</span>'
         : '<span class="badge bg-light text-muted border">Sin asignar</span>';
 
-      tr.innerHTML = '<td><input type="checkbox" class="form-check-input check-pregunta-asig" value="' + p.QuestionID + '"></td>' +
-        '<td><strong>' + p.QuestionID + '</strong></td>' +
-        '<td>' + p.Categoria + '</td>' +
-        '<td>' + p.Subcategoria + '</td>' +
-        '<td>' + p.Pregunta + '</td>' +
+      tr.innerHTML = '<td><input type="checkbox" class="form-check-input check-pregunta-asig" value="' + esc(p.QuestionID) + '"></td>' +
+        '<td><strong>' + esc(p.QuestionID) + '</strong></td>' +
+        '<td>' + esc(p.Categoria) + '</td>' +
+        '<td>' + esc(p.Subcategoria) + '</td>' +
+        '<td>' + esc(p.Pregunta) + '</td>' +
         '<td>' + badgeSub + '</td>';
       tbody.appendChild(tr);
     });
@@ -811,12 +834,12 @@
     list.forEach(function(s) {
       var tr = document.createElement('tr');
       var badge = s.Activa ? '<span class="badge bg-success">Activa</span>' : '<span class="badge bg-secondary">Inactiva</span>';
-      tr.innerHTML = '<td><strong>' + s.SubdireccionID + '</strong></td>' +
-        '<td>' + s.Nombre + '</td>' +
+      tr.innerHTML = '<td><strong>' + esc(s.SubdireccionID) + '</strong></td>' +
+        '<td>' + esc(s.Nombre) + '</td>' +
         '<td>' + badge + '</td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarSub(\'' + s.SubdireccionID + '\')"><i class="bi bi-pencil"></i></button>' +
-          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoSub(\'' + s.SubdireccionID + '\', ' + (!s.Activa) + ')">' + (s.Activa ? 'Desactivar' : 'Activar') + '</button>' +
+          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarSub(' + jsArg(s.SubdireccionID) + ')"><i class="bi bi-pencil"></i></button>' +
+          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoSub(' + jsArg(s.SubdireccionID) + ', ' + (!s.Activa) + ')">' + (s.Activa ? 'Desactivar' : 'Activar') + '</button>' +
         '</td>';
       tbody.appendChild(tr);
     });
@@ -916,7 +939,7 @@
     if (!sel) return;
     sel.innerHTML = '<option value="">-- Seleccionar Subdirección --</option>';
     list.forEach(function(s) {
-      if (s.Activa) sel.innerHTML += '<option value="' + s.SubdireccionID + '">' + s.Nombre + '</option>';
+      if (s.Activa) sel.innerHTML += '<option value="' + esc(s.SubdireccionID) + '">' + esc(s.Nombre) + '</option>';
     });
   }
 
@@ -933,14 +956,14 @@
       var badge = u.Activo ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-secondary">Inactivo</span>';
       var rolBadge = u.Rol === 'administrador' ? '<span class="badge bg-danger">Administrador</span>' : '<span class="badge bg-info text-dark">Operativo</span>';
 
-      tr.innerHTML = '<td><strong>' + u.UsuarioID + '</strong></td>' +
-        '<td>' + u.Nombre + '<br><small class="text-muted">' + u.Email + '</small></td>' +
+      tr.innerHTML = '<td><strong>' + esc(u.UsuarioID) + '</strong></td>' +
+        '<td>' + esc(u.Nombre) + '<br><small class="text-muted">' + esc(u.Email) + '</small></td>' +
         '<td>' + rolBadge + '</td>' +
-        '<td>' + (u.NombreSubdireccion || 'N/A') + '</td>' +
+        '<td>' + esc(u.NombreSubdireccion || 'N/A') + '</td>' +
         '<td>' + badge + '</td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarUsuario(\'' + u.UsuarioID + '\')"><i class="bi bi-pencil"></i></button>' +
-          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoUsuario(\'' + u.UsuarioID + '\', ' + (!u.Activo) + ')">' + (u.Activo ? 'Desactivar' : 'Activar') + '</button>' +
+          '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirModalEditarUsuario(' + jsArg(u.UsuarioID) + ')"><i class="bi bi-pencil"></i></button>' +
+          '<button class="btn btn-sm btn-outline-secondary" onclick="toggleEstadoUsuario(' + jsArg(u.UsuarioID) + ', ' + (!u.Activo) + ')">' + (u.Activo ? 'Desactivar' : 'Activar') + '</button>' +
         '</td>';
       tbody.appendChild(tr);
     });
@@ -1073,20 +1096,21 @@
       else if (item.NivelRiesgo === 'Medio') riesgoClass = 'badge-medio';
       else if (item.NivelRiesgo === 'Bajo') riesgoClass = 'badge-bajo';
 
-      var docLink = item.EvidenciaDocumental ? '<a href="' + item.EvidenciaDocumental + '" target="_blank" class="btn btn-sm btn-outline-info"><i class="bi bi-paperclip"></i> Ver Documento</a>' : '<span class="text-muted">Sin archivo</span>';
+      var docUrl = safeUrl(item.EvidenciaDocumental);
+      var docLink = docUrl ? '<a href="' + esc(docUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-info"><i class="bi bi-paperclip"></i> Ver Documento</a>' : '<span class="text-muted">Sin archivo</span>';
 
-      tr.innerHTML = '<td><strong>' + item.QuestionID + '</strong></td>' +
-        '<td>' + item.NombreSubdireccion + '</td>' +
-        '<td><div style="max-height:80px; overflow-y:auto;">' + item.Pregunta + '</div></td>' +
-        '<td>' + (item.Respuesta || 'Sin responder') + '</td>' +
-        '<td><div style="max-height:60px; overflow-y:auto;"><small>' + (item.EvidenciaTextual || '-') + '</small></div></td>' +
+      tr.innerHTML = '<td><strong>' + esc(item.QuestionID) + '</strong></td>' +
+        '<td>' + esc(item.NombreSubdireccion) + '</td>' +
+        '<td><div style="max-height:80px; overflow-y:auto;">' + esc(item.Pregunta) + '</div></td>' +
+        '<td>' + esc(item.Respuesta || 'Sin responder') + '</td>' +
+        '<td><div style="max-height:60px; overflow-y:auto;"><small>' + esc(item.EvidenciaTextual || '-') + '</small></div></td>' +
         '<td>' + docLink + '</td>' +
-        '<td><span class="badge ' + riesgoClass + '">' + item.NivelRiesgo + '</span></td>' +
-        '<td><small>' + item.UsuarioQueRespondio + '</small></td>' +
-        '<td><span class="badge ' + estadoClass + '">' + item.EstadoRevision + '</span></td>' +
+        '<td><span class="badge ' + riesgoClass + '">' + esc(item.NivelRiesgo) + '</span></td>' +
+        '<td><small>' + esc(item.UsuarioQueRespondio) + '</small></td>' +
+        '<td><span class="badge ' + estadoClass + '">' + esc(item.EstadoRevision) + '</span></td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-outline-success me-1" onclick="abrirModalRevision(\'' + item.QuestionID + '\', \'' + item.SubdireccionID + '\', \'Aceptada\')"><i class="bi bi-check-circle"></i> Aceptar</button>' +
-          '<button class="btn btn-sm btn-outline-danger" onclick="abrirModalRevision(\'' + item.QuestionID + '\', \'' + item.SubdireccionID + '\', \'Observada\')"><i class="bi bi-exclamation-circle"></i> Observar</button>' +
+          '<button class="btn btn-sm btn-outline-success me-1" onclick="abrirModalRevision(' + jsArg(item.QuestionID) + ', ' + jsArg(item.SubdireccionID) + ', &quot;Aceptada&quot;)"><i class="bi bi-check-circle"></i> Aceptar</button>' +
+          '<button class="btn btn-sm btn-outline-danger" onclick="abrirModalRevision(' + jsArg(item.QuestionID) + ', ' + jsArg(item.SubdireccionID) + ', &quot;Observada&quot;)"><i class="bi bi-exclamation-circle"></i> Observar</button>' +
         '</td>';
       tbody.appendChild(tr);
     });
@@ -1100,7 +1124,7 @@
       .withSuccessHandler(function(res) {
         hideLoader();
         if (res.success && res.exportUrl) {
-          window.open(res.exportUrl, '_blank');
+          window.open(res.exportUrl, '_blank', 'noopener');
         } else {
           alert('Error al generar Excel: ' + (res.message || 'Error desconocido'));
         }
@@ -1160,6 +1184,7 @@
       .withSuccessHandler(function(res) {
         hideLoader();
         if (res.success) {
+          AppState.misPreguntas = res.data;
           renderMisPreguntasCards(res.data);
         } else {
           alert('Error al cargar asignaciones: ' + res.message);
@@ -1172,6 +1197,10 @@
       .obtenerPreguntasOperativo(AppState.token);
   }
 
+  var OPCIONES_RESPUESTA = ['Sí', 'Parcial', 'No', 'No Aplica'];
+  var MAX_ARCHIVO_MB = 10;
+
+  // Los IDs de los elementos usan el índice de la tarjeta (no texto de la BD).
   function renderMisPreguntasCards(preguntas) {
     var container = document.getElementById('mis-preguntas-container');
     container.innerHTML = '';
@@ -1181,67 +1210,68 @@
       return;
     }
 
-    preguntas.forEach(function(p) {
+    preguntas.forEach(function(p, i) {
       var card = document.createElement('div');
       card.className = 'card card-custom mb-4';
+      var bloqueada = p.EstadoRevision === 'Aceptada';
 
-      var adminObsCallout = p.ObservacionAdmin ? '<div class="alert alert-warning mt-2 mb-2"><strong>Observación de Administrador:</strong> ' + p.ObservacionAdmin + '</div>' : '';
+      var adminObsCallout = p.ObservacionAdmin ? '<div class="alert alert-warning mt-2 mb-2"><strong>Observación de Administrador:</strong> ' + esc(p.ObservacionAdmin) + '</div>' : '';
+      var docUrl = safeUrl(p.EvidenciaDocumental);
+      var docLink = docUrl ? '<p class="mb-1"><i class="bi bi-file-earmark-check text-success"></i> Documento adjunto: <a href="' + esc(docUrl) + '" target="_blank" rel="noopener noreferrer">Ver Archivo</a></p>' : '';
 
-      var docLink = p.EvidenciaDocumental ? '<p class="mb-1"><i class="bi bi-file-earmark-check text-success"></i> Documento adjunto: <a href="' + p.EvidenciaDocumental + '" target="_blank">Ver Archivo</a></p>' : '';
+      var opciones = '<option value="">-- Seleccionar --</option>' + OPCIONES_RESPUESTA.map(function(o) {
+        return '<option value="' + esc(o) + '"' + (p.Respuesta === o ? ' selected' : '') + '>' + esc(o) + '</option>';
+      }).join('');
+      var dis = bloqueada ? ' disabled' : '';
 
       card.innerHTML = '<div class="card-header d-flex justify-content-between align-items-center bg-light">' +
-          '<div><strong>No. ' + p.No + ' (' + p.QuestionID + ')</strong> - <span class="badge bg-secondary">' + p.Categoria + '</span> / <span class="badge bg-dark">' + p.Subcategoria + '</span></div>' +
-          '<div><span class="badge badge-enviada">' + p.EstadoRevision + '</span></div>' +
+          '<div><strong>No. ' + esc(p.No) + ' (' + esc(p.QuestionID) + ')</strong> - <span class="badge bg-secondary">' + esc(p.Categoria) + '</span> / <span class="badge bg-dark">' + esc(p.Subcategoria) + '</span></div>' +
+          '<div><span class="badge badge-enviada">' + esc(p.EstadoRevision) + '</span></div>' +
         '</div>' +
         '<div class="card-body">' +
-          '<h5 class="card-title">' + p.Pregunta + '</h5>' +
-          '<p class="card-text text-muted"><small><strong>Fundamento Legal:</strong> ' + (p.FundamentoLegal || 'N/A') + '</small></p>' +
+          '<h5 class="card-title">' + esc(p.Pregunta) + '</h5>' +
+          '<p class="card-text text-muted"><small><strong>Fundamento Legal:</strong> ' + esc(p.FundamentoLegal || 'N/A') + '</small></p>' +
           adminObsCallout +
+          (bloqueada ? '<div class="alert alert-success py-2">Respuesta aceptada: ya no puede modificarse.</div>' : '') +
           '<hr>' +
-          '<form id="form-resp-' + p.QuestionID + '">' +
+          '<form id="form-resp-' + i + '">' +
             '<div class="row g-3">' +
               '<div class="col-md-4">' +
                 '<label class="form-label font-weight-bold">Respuesta *</label>' +
-                '<select class="form-select" id="op-resp-' + p.QuestionID + '" onchange="actualizarCalculoRiesgoAuto(\'' + p.QuestionID + '\')">' +
-                  '<option value="">-- Seleccionar --</option>' +
-                  '<option value="Sí" ' + (p.Respuesta === 'Sí' ? 'selected' : '') + '>Sí</option>' +
-                  '<option value="Parcial" ' + (p.Respuesta === 'Parcial' ? 'selected' : '') + '>Parcial</option>' +
-                  '<option value="No" ' + (p.Respuesta === 'No' ? 'selected' : '') + '>No</option>' +
-                  '<option value="No Aplica" ' + (p.Respuesta === 'No Aplica' ? 'selected' : '') + '>No Aplica</option>' +
-                '</select>' +
+                '<select class="form-select" id="op-resp-' + i + '" onchange="actualizarCalculoRiesgoAuto(' + i + ')"' + dis + '>' + opciones + '</select>' +
               '</div>' +
               '<div class="col-md-4">' +
                 '<label class="form-label">Nivel de Riesgo Residual (Calculado)</label>' +
-                '<input type="text" class="form-control" id="op-riesgo-' + p.QuestionID + '" value="' + (p.NivelRiesgo || 'No Aplica') + '" readonly>' +
+                '<input type="text" class="form-control" id="op-riesgo-' + i + '" value="' + esc(p.NivelRiesgo || 'No Aplica') + '" readonly>' +
               '</div>' +
               '<div class="col-md-4">' +
-                '<label class="form-label">Evidencia Documental (Cargar Archivo)</label>' +
-                '<input type="file" class="form-control" id="op-file-' + p.QuestionID + '">' +
-                '<input type="hidden" id="op-file-url-' + p.QuestionID + '" value="' + (p.EvidenciaDocumental || '') + '">' +
+                '<label class="form-label">Evidencia Documental (máx. ' + MAX_ARCHIVO_MB + ' MB)</label>' +
+                '<input type="file" class="form-control" id="op-file-' + i + '" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.pptx,.txt,.csv,.zip"' + dis + '>' +
                 docLink +
               '</div>' +
               '<div class="col-md-12">' +
                 '<label class="form-label">Evidencia Textual</label>' +
-                '<textarea class="form-control" id="op-textual-' + p.QuestionID + '" rows="3" placeholder="Describa a detalle la evidencia que respalda la respuesta...">' + (p.EvidenciaTextual || '') + '</textarea>' +
+                '<textarea class="form-control" id="op-textual-' + i + '" rows="3" maxlength="20000" placeholder="Describa a detalle la evidencia que respalda la respuesta..."' + dis + '>' + esc(p.EvidenciaTextual) + '</textarea>' +
               '</div>' +
               '<div class="col-md-12">' +
                 '<label class="form-label">Observaciones</label>' +
-                '<textarea class="form-control" id="op-obs-' + p.QuestionID + '" rows="2" placeholder="Observaciones o notas adicionales opcionales...">' + (p.Observaciones || '') + '</textarea>' +
+                '<textarea class="form-control" id="op-obs-' + i + '" rows="2" maxlength="5000" placeholder="Observaciones o notas adicionales opcionales..."' + dis + '>' + esc(p.Observaciones) + '</textarea>' +
               '</div>' +
             '</div>' +
+            (bloqueada ? '' :
             '<div class="mt-3 text-end">' +
-              '<button type="button" class="btn btn-outline-secondary me-2" onclick="guardarRespuestaOperativoAccion(\'' + p.QuestionID + '\', true)"><i class="bi bi-save"></i> Guardar Borrador</button>' +
-              '<button type="button" class="btn btn-primary" onclick="guardarRespuestaOperativoAccion(\'' + p.QuestionID + '\', false)"><i class="bi bi-send"></i> Enviar Respuesta Final</button>' +
-            '</div>' +
+              '<button type="button" class="btn btn-outline-secondary me-2" onclick="guardarRespuestaOperativoAccion(' + i + ', true)"><i class="bi bi-save"></i> Guardar Borrador</button>' +
+              '<button type="button" class="btn btn-primary" onclick="guardarRespuestaOperativoAccion(' + i + ', false)"><i class="bi bi-send"></i> Enviar Respuesta Final</button>' +
+            '</div>') +
           '</form>' +
         '</div>';
       container.appendChild(card);
     });
   }
 
-  function actualizarCalculoRiesgoAuto(qId) {
-    var val = document.getElementById('op-resp-' + qId).value;
-    var targetField = document.getElementById('op-riesgo-' + qId);
+  function actualizarCalculoRiesgoAuto(i) {
+    var val = document.getElementById('op-resp-' + i).value;
+    var targetField = document.getElementById('op-riesgo-' + i);
 
     if (val === 'Sí') targetField.value = 'Bajo';
     else if (val === 'Parcial') targetField.value = 'Medio';
@@ -1249,21 +1279,26 @@
     else targetField.value = 'No Aplica';
   }
 
-  function guardarRespuestaOperativoAccion(qId, esBorrador) {
-    var respVal = document.getElementById('op-resp-' + qId).value;
-    var textVal = document.getElementById('op-textual-' + qId).value;
-    var obsVal = document.getElementById('op-obs-' + qId).value;
-    var fileInput = document.getElementById('op-file-' + qId);
-    var existingFileUrl = document.getElementById('op-file-url-' + qId).value;
+  function guardarRespuestaOperativoAccion(i, esBorrador) {
+    var pregunta = AppState.misPreguntas && AppState.misPreguntas[i];
+    if (!pregunta) return;
+    var qId = pregunta.QuestionID;
+    var respVal = document.getElementById('op-resp-' + i).value;
+    var textVal = document.getElementById('op-textual-' + i).value;
+    var obsVal = document.getElementById('op-obs-' + i).value;
+    var fileInput = document.getElementById('op-file-' + i);
 
     if (!esBorrador && !respVal) {
       alert('Debe seleccionar una respuesta antes de realizar el envío definitivo.');
       return;
     }
 
-    // Process file upload if file is chosen
     if (fileInput && fileInput.files && fileInput.files.length > 0) {
       var file = fileInput.files[0];
+      if (file.size > MAX_ARCHIVO_MB * 1024 * 1024) {
+        alert('El archivo excede el máximo de ' + MAX_ARCHIVO_MB + ' MB.');
+        return;
+      }
       var reader = new FileReader();
 
       showLoader();
@@ -1273,7 +1308,7 @@
         google.script.run
           .withSuccessHandler(function(uploadRes) {
             if (uploadRes.success) {
-              enviarPayloadRespuesta(qId, respVal, textVal, obsVal, uploadRes.url, esBorrador);
+              enviarPayloadRespuesta(qId, respVal, textVal, obsVal, uploadRes.fileId, esBorrador);
             } else {
               hideLoader();
               alert('Error al subir evidencia a Drive: ' + uploadRes.message);
@@ -1283,21 +1318,21 @@
             hideLoader();
             alert('Error en subida de archivo: ' + err.message);
           })
-          .guardarArchivoDrive(base64Data, file.name, file.type);
+          .guardarArchivoDrive(AppState.token, qId, base64Data, file.name, file.type);
       };
       reader.readAsDataURL(file);
     } else {
       showLoader();
-      enviarPayloadRespuesta(qId, respVal, textVal, obsVal, existingFileUrl, esBorrador);
+      enviarPayloadRespuesta(qId, respVal, textVal, obsVal, null, esBorrador);
     }
   }
 
-  function enviarPayloadRespuesta(qId, respVal, textVal, obsVal, fileUrl, esBorrador) {
+  function enviarPayloadRespuesta(qId, respVal, textVal, obsVal, fileId, esBorrador) {
     var payload = {
       questionID: qId,
       respuesta: respVal,
       evidenciaTextual: textVal,
-      evidenciaDocumental: fileUrl,
+      evidenciaFileId: fileId,
       observaciones: obsVal,
       esBorrador: esBorrador
     };

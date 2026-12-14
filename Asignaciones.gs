@@ -4,10 +4,10 @@
 
 function obtenerAsignaciones(token, loteID) {
   try {
-    var session = requireAuth(token);
-    var asignaciones = getSheetObjects('Asignaciones');
-    var subdirecciones = getSheetObjects('Subdirecciones');
-    var preguntas = getSheetObjects('Preguntas');
+    var session = requireAuth_(token, 'administrador');
+    var asignaciones = getSheetObjects_('Asignaciones');
+    var subdirecciones = getSheetObjects_('Subdirecciones');
+    var preguntas = getSheetObjects_('Preguntas');
 
     var subMap = {};
     subdirecciones.forEach(function(s) { subMap[s.SubdireccionID] = s.Nombre; });
@@ -49,10 +49,10 @@ function obtenerAsignaciones(token, loteID) {
  */
 function obtenerPreguntasConAsignacionesPorLote(token, loteID) {
   try {
-    var session = requireAuth(token);
-    var preguntas = getSheetObjects('Preguntas');
-    var asignaciones = getSheetObjects('Asignaciones');
-    var subdirecciones = getSheetObjects('Subdirecciones');
+    var session = requireAuth_(token, 'administrador');
+    var preguntas = getSheetObjects_('Preguntas');
+    var asignaciones = getSheetObjects_('Asignaciones');
+    var subdirecciones = getSheetObjects_('Subdirecciones');
 
     var subMap = {};
     subdirecciones.forEach(function(s) { subMap[s.SubdireccionID] = s.Nombre; });
@@ -108,15 +108,28 @@ function asignarPreguntasMasivas(token, loteID, questionIDs, subdireccionIDs) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
     if (!loteID || !Array.isArray(questionIDs) || questionIDs.length === 0 || !Array.isArray(subdireccionIDs) || subdireccionIDs.length === 0) {
       return { success: false, message: 'Parámetros incompletos. Debe seleccionar al menos una pregunta y una subdirección.' };
     }
 
-    var sheet = getSheetSafe('Asignaciones');
-    var existing = getSheetObjects('Asignaciones');
-    var count = existing.length;
+    if (questionIDs.length * subdireccionIDs.length > 5000) {
+      return { success: false, message: 'Demasiadas combinaciones en una sola asignación (máx. 5000).' };
+    }
+    var pregValidas = {};
+    getSheetObjects_('Preguntas').forEach(function(p) { if (p.LoteID === loteID) pregValidas[p.QuestionID] = true; });
+    var subValidas = {};
+    getSheetObjects_('Subdirecciones').forEach(function(sd) { if (esActivo_(sd.Activa)) subValidas[sd.SubdireccionID] = true; });
+    questionIDs = questionIDs.filter(function(q) { return pregValidas[q]; });
+    subdireccionIDs = subdireccionIDs.filter(function(sd) { return subValidas[sd]; });
+    if (questionIDs.length === 0 || subdireccionIDs.length === 0) {
+      return { success: false, message: 'Las preguntas o subdirecciones seleccionadas no son válidas para este lote.' };
+    }
+
+    var sheet = getSheetSafe_('Asignaciones');
+    var existing = getSheetObjects_('Asignaciones');
+    var count = parseInt(siguienteId_(existing, 'AsignacionID', 'ASIG-').slice(5), 10) - 1;
     var now = new Date().toISOString();
     var createdCount = 0;
 
@@ -139,7 +152,7 @@ function asignarPreguntasMasivas(token, loteID, questionIDs, subdireccionIDs) {
 
         if (!found) {
           count++;
-          var asigID = 'ASIG-' + ('000' + count).slice(-3);
+          var asigID = 'ASIG-' + (count < 1000 ? ('000' + count).slice(-3) : String(count));
           sheet.appendRow([
             asigID,
             qId,
@@ -154,7 +167,7 @@ function asignarPreguntasMasivas(token, loteID, questionIDs, subdireccionIDs) {
       });
     });
 
-    logAccion(session.email, 'Asignación Masiva', 'Se crearon/actualizaron asignaciones para ' + questionIDs.length + ' preguntas en lote ' + loteID);
+    logAccion_(session.email, 'Asignación Masiva', 'Se crearon/actualizaron asignaciones para ' + questionIDs.length + ' preguntas en lote ' + loteID);
     return { success: true, message: 'Asignación completada con éxito. Registros procesados: ' + (createdCount > 0 ? createdCount : 'Actualizados existentes') };
   } catch (e) {
     return { success: false, message: e.message };
@@ -167,9 +180,9 @@ function cambiarEstadoAsignacion(token, asignacionID, activa) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
-    var asignaciones = getSheetObjects('Asignaciones');
+    var asignaciones = getSheetObjects_('Asignaciones');
     var target = null;
     for (var i = 0; i < asignaciones.length; i++) {
       if (asignaciones[i].AsignacionID === asignacionID) {
@@ -182,10 +195,10 @@ function cambiarEstadoAsignacion(token, asignacionID, activa) {
       return { success: false, message: 'Asignación no encontrada.' };
     }
 
-    var sheet = getSheetSafe('Asignaciones');
-    sheet.getRange(target._rowIndex, 5).setValue(activa);
+    var sheet = getSheetSafe_('Asignaciones');
+    sheet.getRange(target._rowIndex, 5).setValue(activa === true);
 
-    logAccion(session.email, 'Cambiar Estado Asignación', 'Asignación ' + asignacionID + ' activa: ' + activa);
+    logAccion_(session.email, 'Cambiar Estado Asignación', 'Asignación ' + asignacionID + ' activa: ' + activa);
     return { success: true, message: 'Estado de asignación modificado.' };
   } catch (e) {
     return { success: false, message: e.message };

@@ -19,7 +19,7 @@ Bienvenido a la guía completa de administración de la aplicación **Control Ma
 ## 🔑 1. Acceso e Inicio de Sesión
 
 1. Ingrese a la **URL de la Aplicación Web** desplegada en Google Apps Script.
-2. Introduzca sus credenciales de Administrador (por ejemplo: `sakurazukamori21@gmail.com` / `Admin123`).
+2. Introduzca su correo y contraseña de Administrador.
 3. Al iniciar sesión con rol **Administrador**, el menú lateral se desplegará mostrando todos los módulos de gestión del sistema:
    - **Dashboard**
    - **Lotes y Preguntas**

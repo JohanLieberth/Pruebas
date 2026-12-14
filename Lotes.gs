@@ -4,9 +4,9 @@
 
 function obtenerLotes(token) {
   try {
-    var session = requireAuth(token);
-    var lotes = getSheetObjects('Lotes');
-    var preguntas = getSheetObjects('Preguntas');
+    var session = requireAuth_(token);
+    var lotes = getSheetObjects_('Lotes');
+    var preguntas = getSheetObjects_('Preguntas');
 
     var result = lotes.map(function(l) {
       var totalPreguntas = preguntas.filter(function(p) {
@@ -17,7 +17,7 @@ function obtenerLotes(token) {
         LoteID: l.LoteID,
         NombreLote: l.NombreLote,
         Descripcion: l.Descripcion,
-        Activo: String(l.Activo).toUpperCase() === 'TRUE' || l.Activo === true,
+        Activo: esActivo_(l.Activo),
         FechaCreacion: l.FechaCreacion,
         CreadoPor: l.CreadoPor,
         TotalPreguntas: totalPreguntas
@@ -34,14 +34,14 @@ function guardarLote(token, loteData) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
-    if (!loteData.nombreLote || loteData.nombreLote.trim() === '') {
-      return { success: false, message: 'El nombre del lote es obligatorio.' };
-    }
+    loteData = loteData || {};
+    var nombreLote = textoReq_(loteData.nombreLote, 'Nombre del lote', 200);
+    var descripcion = String(loteData.descripcion || '').slice(0, 2000);
 
-    var sheet = getSheetSafe('Lotes');
-    var lotes = getSheetObjects('Lotes');
+    var sheet = getSheetSafe_('Lotes');
+    var lotes = getSheetObjects_('Lotes');
     var isEdit = !!loteData.loteID;
 
     if (isEdit) {
@@ -57,24 +57,24 @@ function guardarLote(token, loteData) {
         return { success: false, message: 'Lote no encontrado.' };
       }
 
-      sheet.getRange(target._rowIndex, 2).setValue(loteData.nombreLote.trim());
-      sheet.getRange(target._rowIndex, 3).setValue(loteData.descripcion || '');
+      sheet.getRange(target._rowIndex, 2).setValue(celda_(nombreLote));
+      sheet.getRange(target._rowIndex, 3).setValue(celda_(descripcion));
       sheet.getRange(target._rowIndex, 4).setValue(loteData.activo !== false);
 
-      logAccion(session.email, 'Editar Lote', 'Lote editado: ' + loteData.nombreLote);
+      logAccion_(session.email, 'Editar Lote', 'Lote editado: ' + loteData.nombreLote);
       return { success: true, message: 'Lote actualizado exitosamente.', loteID: loteData.loteID };
     } else {
-      var newID = 'LOTE-' + ('000' + (lotes.length + 1)).slice(-3);
+      var newID = siguienteId_(lotes, 'LoteID', 'LOTE-');
       sheet.appendRow([
         newID,
-        loteData.nombreLote.trim(),
-        loteData.descripcion || '',
+        celda_(nombreLote),
+        celda_(descripcion),
         loteData.activo !== false,
         new Date().toISOString(),
         session.email
       ]);
 
-      logAccion(session.email, 'Crear Lote', 'Nuevo lote creado: ' + loteData.nombreLote + ' (' + newID + ')');
+      logAccion_(session.email, 'Crear Lote', 'Nuevo lote creado: ' + loteData.nombreLote + ' (' + newID + ')');
       return { success: true, message: 'Lote creado exitosamente.', loteID: newID };
     }
   } catch (e) {
@@ -88,9 +88,9 @@ function cambiarEstadoLote(token, loteID, activo) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
-    var lotes = getSheetObjects('Lotes');
+    var lotes = getSheetObjects_('Lotes');
     var target = null;
     for (var i = 0; i < lotes.length; i++) {
       if (lotes[i].LoteID === loteID) {
@@ -103,10 +103,10 @@ function cambiarEstadoLote(token, loteID, activo) {
       return { success: false, message: 'Lote no encontrado.' };
     }
 
-    var sheet = getSheetSafe('Lotes');
-    sheet.getRange(target._rowIndex, 4).setValue(activo);
+    var sheet = getSheetSafe_('Lotes');
+    sheet.getRange(target._rowIndex, 4).setValue(activo === true);
 
-    logAccion(session.email, 'Cambiar Estado Lote', 'Lote ' + loteID + ' estado activo: ' + activo);
+    logAccion_(session.email, 'Cambiar Estado Lote', 'Lote ' + loteID + ' estado activo: ' + activo);
     return { success: true, message: 'Estado del lote modificado correctamente.' };
   } catch (e) {
     return { success: false, message: e.message };

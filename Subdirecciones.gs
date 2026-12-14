@@ -4,8 +4,8 @@
 
 function obtenerSubdirecciones(token) {
   try {
-    var session = requireAuth(token);
-    var list = getSheetObjects('Subdirecciones');
+    var session = requireAuth_(token);
+    var list = getSheetObjects_('Subdirecciones');
 
     var data = list.map(function(s) {
       return {
@@ -26,19 +26,18 @@ function guardarSubdireccion(token, subdireccionData) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
-    if (!subdireccionData.nombre || subdireccionData.nombre.trim() === '') {
-      return { success: false, message: 'El nombre de la subdirección es obligatorio.' };
-    }
+    subdireccionData = subdireccionData || {};
+    var nombre = textoReq_(subdireccionData.nombre, 'Nombre', 200);
 
-    var sheet = getSheetSafe('Subdirecciones');
-    var list = getSheetObjects('Subdirecciones');
+    var sheet = getSheetSafe_('Subdirecciones');
+    var list = getSheetObjects_('Subdirecciones');
     var isEdit = !!subdireccionData.subdireccionID;
 
     // Check duplicate name
     for (var i = 0; i < list.length; i++) {
-      if (list[i].Nombre.toLowerCase().trim() === subdireccionData.nombre.toLowerCase().trim()) {
+      if (String(list[i].Nombre).toLowerCase().trim() === nombre.toLowerCase()) {
         if (!isEdit || list[i].SubdireccionID !== subdireccionData.subdireccionID) {
           return { success: false, message: 'Ya existe una subdirección con ese nombre.' };
         }
@@ -58,21 +57,21 @@ function guardarSubdireccion(token, subdireccionData) {
         return { success: false, message: 'Subdirección no encontrada.' };
       }
 
-      sheet.getRange(target._rowIndex, 2).setValue(subdireccionData.nombre.trim());
+      sheet.getRange(target._rowIndex, 2).setValue(celda_(nombre));
       sheet.getRange(target._rowIndex, 3).setValue(subdireccionData.activa !== false);
 
-      logAccion(session.email, 'Editar Subdirección', 'Subdirección editada: ' + subdireccionData.nombre);
+      logAccion_(session.email, 'Editar Subdirección', 'Subdirección editada: ' + subdireccionData.nombre);
       return { success: true, message: 'Subdirección actualizada exitosamente.' };
     } else {
-      var newID = 'SUB-' + ('000' + (list.length + 1)).slice(-3);
+      var newID = siguienteId_(list, 'SubdireccionID', 'SUB-');
       sheet.appendRow([
         newID,
-        subdireccionData.nombre.trim(),
+        celda_(nombre),
         subdireccionData.activa !== false,
         new Date().toISOString()
       ]);
 
-      logAccion(session.email, 'Crear Subdirección', 'Nueva subdirección agregada: ' + subdireccionData.nombre);
+      logAccion_(session.email, 'Crear Subdirección', 'Nueva subdirección agregada: ' + subdireccionData.nombre);
       return { success: true, message: 'Subdirección creada exitosamente.' };
     }
   } catch (e) {
@@ -86,9 +85,9 @@ function cambiarEstadoSubdireccion(token, subdireccionID, activa) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
-    var session = requireAuth(token, 'administrador');
+    var session = requireAuth_(token, 'administrador');
 
-    var list = getSheetObjects('Subdirecciones');
+    var list = getSheetObjects_('Subdirecciones');
     var target = null;
     for (var i = 0; i < list.length; i++) {
       if (list[i].SubdireccionID === subdireccionID) {
@@ -101,10 +100,10 @@ function cambiarEstadoSubdireccion(token, subdireccionID, activa) {
       return { success: false, message: 'Subdirección no encontrada.' };
     }
 
-    var sheet = getSheetSafe('Subdirecciones');
-    sheet.getRange(target._rowIndex, 3).setValue(activa);
+    var sheet = getSheetSafe_('Subdirecciones');
+    sheet.getRange(target._rowIndex, 3).setValue(activa === true);
 
-    logAccion(session.email, 'Cambiar Estado Subdirección', 'Subdirección ' + subdireccionID + ' activa: ' + activa);
+    logAccion_(session.email, 'Cambiar Estado Subdirección', 'Subdirección ' + subdireccionID + ' activa: ' + activa);
     return { success: true, message: 'Estado de subdirección modificado.' };
   } catch (e) {
     return { success: false, message: e.message };
