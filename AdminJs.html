@@ -1,0 +1,338 @@
+<script>
+/* Panel de administración. */
+
+/** Equivalencias de encabezados de Excel -> encabezado de la hoja. */
+var EQUIVALENCIAS = {
+  'No. INV.': ['no. inv.', 'no. inv', 'no inv', 'no. inventario', 'no. de inventario', 'numero inventario', 'numero de inventario', 'etiqueta', 'inventario'],
+  'DESCRIPCION': ['descripcion', 'articulo', 'desc'], 'SERIE': ['serie', 'no. serie', 'no. de serie', 'numero de serie'],
+  'MODELO': ['modelo'], 'MARCA': ['marca'], 'ESTADO': ['estado', 'estado patrimonio'], 'IMPORTE': ['importe', 'valor', 'costo'],
+  'UBICACION': ['ubicacion', 'area'], 'RESGUARDADO': ['resguardado', 'resguardo', 'resguardado por'],
+  'RESGUARDANTE_REAL': ['resguardante_real', 'resguardante real', 'resguardante'],
+  'UBICACION_REAL': ['ubicacion_real', 'ubicacion real'], 'ESTADO_REAL': ['estado_real', 'estado real']
+};
+
+/** Convierte la matriz del archivo en filas. Solo incluye las columnas que trae. */
+function mapearFilas(matriz) {
+  var encabezados = (matriz[0] || []).map(normalizar);
+  var indices = {};
+  Object.keys(EQUIVALENCIAS).forEach(function (h) {
+    for (var s = 0; s < EQUIVALENCIAS[h].length; s++) {
+      var i = encabezados.indexOf(EQUIVALENCIAS[h][s]);
+      if (i !== -1) { indices[h] = i; break; }
+    }
+  });
+  if (!('No. INV.' in indices)) throw new Error('El archivo no tiene una columna de número de inventario.');
+  var filas = matriz.slice(1).filter(function (f) { return f && f.some(function (c) { return String(c === null || c === undefined ? '' : c).trim() !== ''; }); })
+    .map(function (f) {
+      var o = {};
+      Object.keys(indices).forEach(function (h) { var v = f[indices[h]]; o[h] = v === null || v === undefined ? '' : String(v).trim(); });
+      return o;
+    });
+  if (!filas.length) throw new Error('El archivo no tiene registros.');
+  return { columnas: Object.keys(indices), filas: filas };
+}
+
+(function () {
+  var QR = { url: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', integridad: 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k' };
+  // SheetJS publica las versiones corregidas solo en su propio servidor.
+  var EXCEL = { url: 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js' };
+  var token = document.body.getAttribute('data-token');
+  var bienes = [];
+  var limite = 60;
+
+  function pedir(accion) { return llamar('ejecutarAdmin', accion, Array.prototype.slice.call(arguments, 1), token); }
+  function falla(e) { avisar(e.message, 'error'); }
+
+  function cargarScript(lib, global) {
+    if (window[global]) return Promise.resolve();
+    return new Promise(function (ok, mal) {
+      var s = el('script', { src: lib.url, integrity: lib.integridad, crossorigin: lib.integridad ? 'anonymous' : null });
+      s.onload = ok; s.onerror = function () { s.remove(); mal(new Error('No se pudo cargar un componente. Revise su conexión.')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // --- Diálogo ---
+
+  function dialogo(titulo) {
+    $('dlg-titulo').textContent = titulo;
+    var cuerpo = vaciar($('dlg-cuerpo'));
+    Array.prototype.slice.call(arguments, 1).forEach(function (n) { cuerpo.appendChild(n); });
+    if (!$('dialogo').open) $('dialogo').showModal();
+  }
+  function cerrarDialogo() { vaciar($('dlg-cuerpo')); $('dialogo').close(); }
+  function botonCerrar(texto) { return el('button', { type: 'button', alClic: cerrarDialogo }, texto || 'Cancelar'); }
+
+  function campo(id, etiqueta, valor, extra) {
+    return el('div', { clase: 'campo' }, el('label', { for: id }, etiqueta), el('input', Object.assign({ id: id, valor: valor || '', maxlength: 300 }, extra || {})));
+  }
+
+  function formulario(botonTexto, alEnviar) {
+    var boton = el('button', { clase: 'principal' }, botonTexto);
+    var f = el('form', null);
+    Array.prototype.slice.call(arguments, 2).forEach(function (n) { f.appendChild(n); });
+    f.appendChild(el('div', { clase: 'fila' }, boton, botonCerrar()));
+    f.addEventListener('submit', function (ev) { ev.preventDefault(); ocupar(boton, 'Guardando…', alEnviar).catch(falla); });
+    return f;
+  }
+
+  // --- Navegación ---
+
+  var cargadores = { puestos: cargarPuestos, bienes: cargarBienes, hallazgos: cargarHallazgos };
+  $('menu').addEventListener('click', function (ev) {
+    var ver = ev.target.getAttribute('data-ver');
+    if (!ver) return;
+    Array.prototype.forEach.call($('menu').children, function (b) { b.setAttribute('aria-selected', String(b === ev.target)); });
+    ['puestos', 'bienes', 'hallazgos', 'carga', 'fotos'].forEach(function (s) { $('s-' + s).hidden = s !== ver; });
+    if (cargadores[ver]) cargadores[ver]().catch(falla);
+  });
+
+  function filaVacia(tabla, columnas, texto) { tabla.appendChild(el('tr', null, el('td', { colspan: columnas, clase: 'suave' }, texto))); }
+
+  // --- Puestos ---
+
+  function cargarPuestos() {
+    return pedir('listarPuestos').then(function (puestos) {
+      var t = vaciar($('t-puestos'));
+      if (!puestos.length) filaVacia(t, 6, 'Todavía no hay puestos. Cree el primero para que el personal pueda entrar.');
+      puestos.forEach(function (p) {
+        t.appendChild(el('tr', null,
+          el('td', null, el('b', null, p.usuario)), el('td', null, p.areas.join(', ')),
+          el('td', null, !p.activo ? 'Desactivado' : p.persona || 'Sin entrar todavía'),
+          el('td', null, p.avance.levantados + ' de ' + p.avance.total),
+          el('td', null, p.vence + (p.vencido ? ' (vencido)' : '')),
+          el('td', null, el('div', { clase: 'fila' },
+            el('button', { type: 'button', clase: 'principal', alClic: function () { confirmarRelevo(p); } }, p.activo ? 'Relevar' : 'Reactivar'),
+            el('button', { type: 'button', alClic: function () { editarPuesto(p); } }, 'Editar'),
+            p.activo && el('button', { type: 'button', clase: 'peligro', alClic: function () { confirmarBaja(p); } }, 'Desactivar')))));
+      });
+    });
+  }
+
+  function mostrarPin(r) {
+    dialogo('PIN de ' + r.usuario,
+      el('p', { clase: 'pin' }, r.pin),
+      el('p', { style: 'margin:13px 0' }, 'Entréguelo en persona. No se volverá a mostrar; si se pierde, haga un relevo para generar otro.'),
+      el('div', { clase: 'fila' }, botonCerrar('Ya lo anoté')));
+  }
+
+  function camposPuesto(p, existentes) {
+    var elegidas = p ? p.areas.map(normalizar) : [];
+    var areas = el('div', { id: 'p-areas', style: 'max-height:210px;overflow:auto;border:1px solid var(--linea);border-radius:6px;padding:6px 11px' });
+    existentes.forEach(function (a) {
+      var c = el('input', { type: 'checkbox', value: a }); c.checked = elegidas.indexOf(normalizar(a)) !== -1;
+      areas.appendChild(el('label', { clase: 'opcion' }, c, a));
+    });
+    return [el('p', { style: 'font-weight:600;font-size:.9rem;margin-bottom:5px' }, 'Áreas asignadas'), areas,
+      el('div', { style: 'height:14px' }), campo('p-vence', 'Fecha de cierre del levantamiento', p && p.vence, { type: 'date', required: true })];
+  }
+  function areasElegidas() { return Array.prototype.map.call(document.querySelectorAll('#p-areas input:checked'), function (c) { return c.value; }); }
+  function areasDe(lista) {
+    var v = {};
+    lista.forEach(function (b) { var a = b.ubicacion || 'SIN UBICACION'; if (!v[normalizar(a)]) v[normalizar(a)] = a; });
+    return Object.keys(v).sort().map(function (k) { return v[k]; });
+  }
+
+  $('btn-crear-puesto').addEventListener('click', function () {
+    ocupar($('btn-crear-puesto'), 'Abriendo…', function () {
+      return pedir('listarBienes').then(function (lista) {
+        bienes = lista;
+        var areas = areasDe(lista);
+        if (!areas.length) throw new Error('Primero cargue los bienes: las áreas salen de su columna UBICACION.');
+        dialogo('Crear puesto', formulario.apply(null, ['Crear y ver PIN', function () {
+          return pedir('crearPuesto', $('p-usuario').value, areasElegidas(), $('p-vence').value).then(function (r) { mostrarPin(r); return cargarPuestos(); });
+        }, campo('p-usuario', 'Usuario del puesto', '', { required: true, placeholder: 'LEV-01', maxlength: 20 })].concat(camposPuesto(null, areas))));
+      });
+    }).catch(falla);
+  });
+
+  function editarPuesto(p) {
+    pedir('listarBienes').then(function (lista) {
+      dialogo('Editar ' + p.usuario, formulario.apply(null, ['Guardar', function () {
+        return pedir('actualizarPuesto', p.usuario, areasElegidas(), $('p-vence').value).then(function () { cerrarDialogo(); avisar('Puesto actualizado.', 'ok'); return cargarPuestos(); });
+      }].concat(camposPuesto(p, areasDe(lista)))));
+    }).catch(falla);
+  }
+
+  function confirmar(titulo, texto, botonTexto, tarea) {
+    var b = el('button', { type: 'button', clase: 'principal' }, botonTexto);
+    b.addEventListener('click', function () { ocupar(b, 'Un momento…', tarea).catch(falla); });
+    dialogo(titulo, el('p', { style: 'margin-bottom:16px' }, texto), el('div', { clase: 'fila' }, b, botonCerrar()));
+  }
+  function confirmarRelevo(p) {
+    confirmar((p.activo ? 'Relevar ' : 'Reactivar ') + p.usuario,
+      (p.persona ? p.persona + ' dejará de tener acceso de inmediato. ' : '') + 'Se generará un PIN nuevo y el avance (' + p.avance.levantados + ' de ' + p.avance.total + ') se conserva.',
+      'Generar PIN nuevo', function () { return pedir('relevarPuesto', p.usuario).then(function (r) { mostrarPin(r); return cargarPuestos(); }); });
+  }
+  function confirmarBaja(p) {
+    confirmar('Desactivar ' + p.usuario, 'Nadie podrá entrar con este puesto. Lo levantado se conserva y puede reactivarlo después.', 'Desactivar',
+      function () { return pedir('desactivarPuesto', p.usuario).then(function () { cerrarDialogo(); return cargarPuestos(); }); });
+  }
+
+  // --- Bienes ---
+
+  function cargarBienes() {
+    return pedir('listarBienes').then(function (lista) {
+      bienes = lista;
+      llenar('q-area', 'Todas', areasDe(lista));
+      llenar('q-resguardante', 'Todos', unicos(lista.map(function (b) { return b.resguardanteReal || b.resguardado; })));
+      llenar('q-persona', 'Cualquiera', unicos(lista.map(function (b) { return b.usuarioOperador; })));
+      pintarBienes();
+    });
+  }
+  function unicos(v) { var o = {}; v.forEach(function (x) { if (x && !o[normalizar(x)]) o[normalizar(x)] = x; }); return Object.keys(o).sort().map(function (k) { return o[k]; }); }
+  /** Rellena conservando la opción elegida. */
+  function llenar(id, todos, valores) {
+    var s = $(id); var previo = s.value;
+    vaciar(s).appendChild(el('option', { value: '' }, todos));
+    valores.forEach(function (v) { s.appendChild(el('option', { value: v }, v)); });
+    s.value = previo; if (s.selectedIndex === -1) s.value = '';
+  }
+
+  function pintarBienes() {
+    var v = filtrarBienes(bienes, { texto: $('q-texto').value, area: $('q-area').value, estado: $('q-estado').value, resguardante: $('q-resguardante').value, persona: $('q-persona').value });
+    $('q-conteo').textContent = v.length + ' de ' + bienes.length + ' bienes';
+    var t = vaciar($('t-bienes'));
+    if (!v.length) filaVacia(t, 8, bienes.length ? 'Ningún bien coincide con los filtros.' : 'El inventario está vacío. Use «Carga de Excel» o dé de alta un bien.');
+    v.slice(0, limite).forEach(function (b) {
+      t.appendChild(el('tr', null, el('td', null, b.noInv), el('td', null, b.descripcion), el('td', null, b.ubicacion || 'SIN UBICACION'),
+        el('td', null, b.ubicacionReal || '—'), el('td', null, b.resguardanteReal || b.resguardado || '—'), el('td', null, etiquetaEstado(b.estadoReal)),
+        el('td', null, b.usuarioOperador || '—'), el('td', null, el('button', { type: 'button', alClic: function () { abrirBien(b); } }, 'Abrir'))));
+    });
+    $('btn-mas').hidden = v.length <= limite;
+  }
+  ['input', 'change'].forEach(function (ev) { $('filtros').addEventListener(ev, function () { limite = 60; pintarBienes(); }); });
+  $('btn-mas').addEventListener('click', function () { limite += 60; pintarBienes(); });
+  $('btn-limpiar').addEventListener('click', function () {
+    ['q-texto', 'q-area', 'q-estado', 'q-resguardante', 'q-persona'].forEach(function (id) { $(id).value = ''; }); pintarBienes();
+  });
+
+  var CAMPOS = [['descripcion', 'Descripción'], ['serie', 'Serie'], ['marca', 'Marca'], ['modelo', 'Modelo'], ['importe', 'Importe ($)'],
+    ['estado', 'Estado (patrimonio)'], ['ubicacion', 'Área (ubicación de patrimonio)'], ['resguardado', 'Resguardado por'],
+    ['ubicacionReal', 'Ubicación real'], ['resguardanteReal', 'Resguardante real']];
+
+  function camposBien(b) {
+    var r = el('div', { clase: 'rejilla' });
+    CAMPOS.forEach(function (c) { r.appendChild(campo('e-' + c[0], c[1], b[c[0]], c[0] === 'importe' ? { inputmode: 'decimal' } : null)); });
+    var s = el('select', { id: 'e-estadoReal' }, el('option', { value: '' }, 'Pendiente'));
+    ['Bueno', 'Regular', 'Malo', 'Baja', 'No localizado'].forEach(function (o) { s.appendChild(el('option', { value: o }, o)); });
+    // Un valor antiguo fuera de la lista se muestra tal cual para no perderlo al guardar.
+    var actual = Array.prototype.filter.call(s.options, function (o) { return normalizar(o.value) === normalizar(b.estadoReal); })[0];
+    if (actual) s.value = actual.value; else { s.appendChild(el('option', { value: b.estadoReal }, b.estadoReal)); s.value = b.estadoReal; }
+    r.appendChild(el('div', { clase: 'campo' }, el('label', { for: 'e-estadoReal' }, 'Estado real'), s));
+    return r;
+  }
+  function leerCampos() { var d = {}; CAMPOS.forEach(function (c) { d[c[0]] = $('e-' + c[0]).value.trim(); }); d.estadoReal = $('e-estadoReal').value; return d; }
+
+  function abrirBien(b) {
+    var fotos = el('div', { clase: 'fotos' });
+    b.fotoId.split(',').filter(String).forEach(function (id) {
+      var img = el('img', { alt: 'Foto de evidencia' });
+      var fig = el('figure', null, img, el('button', { type: 'button', clase: 'enlace', alClic: function () {
+        confirmar('Eliminar foto', 'La foto irá a la papelera de Drive.', 'Eliminar', function () {
+          return pedir('borrarFoto', b.noInv, id).then(function () { cerrarDialogo(); avisar('Foto eliminada.', 'ok'); return cargarBienes(); });
+        });
+      } }, 'Eliminar'));
+      fotos.appendChild(fig);
+      pedir('verFoto', b.noInv, id).then(function (d) { img.src = d; }, function (e) { fig.replaceChild(el('span', { clase: 'suave' }, e.message), img); });
+    });
+    dialogo('Bien ' + b.noInv,
+      el('div', { clase: 'fila', style: 'margin-bottom:14px' },
+        el('button', { type: 'button', alClic: function () { trasladar(b); } }, 'Trasladar'),
+        el('button', { type: 'button', alClic: function () { verQr(b); } }, 'Código QR')),
+      fotos,
+      formulario('Guardar cambios', function () {
+        var nuevo = leerCampos(); var cambios = {};
+        Object.keys(nuevo).forEach(function (c) { if (nuevo[c] !== b[c]) cambios[c] = nuevo[c]; });
+        return pedir('editarBien', b.noInv, cambios).then(function () { cerrarDialogo(); avisar('Bien actualizado.', 'ok'); return cargarBienes(); });
+      }, camposBien(b)));
+  }
+
+  $('btn-alta').addEventListener('click', function () {
+    dialogo('Dar de alta un bien', formulario('Dar de alta', function () {
+      var d = leerCampos(); d.noInv = $('e-noInv').value;
+      return pedir('altaBien', d).then(function () { cerrarDialogo(); avisar('Bien dado de alta.', 'ok'); return cargarBienes(); });
+    }, campo('e-noInv', 'No. INV.', '', { required: true, maxlength: 60 }), camposBien({ estadoReal: '' })));
+  });
+
+  function trasladar(b) {
+    dialogo('Trasladar ' + b.noInv, formulario('Registrar traslado', function () {
+      return pedir('trasladarBien', b.noInv, { ubicacionReal: $('r-ubicacion').value, resguardanteReal: $('r-resguardante').value, motivo: $('r-motivo').value })
+        .then(function () { cerrarDialogo(); avisar('Traslado registrado.', 'ok'); return cargarBienes(); });
+    }, campo('r-ubicacion', 'Nueva ubicación real', '', { required: true }), campo('r-resguardante', 'Nuevo resguardante', b.resguardanteReal || b.resguardado, { required: true }),
+      campo('r-motivo', 'Motivo', '', { required: true })));
+  }
+
+  function verQr(b) {
+    cargarScript(QR, 'qrcode').then(function () {
+      var q = window.qrcode(0, 'M'); q.addData(b.noInv); q.make();
+      dialogo('Código QR', el('div', { style: 'text-align:center' }, el('img', { src: q.createDataURL(8, 16), alt: 'Código QR de ' + b.noInv }), el('p', { style: 'font-weight:700;margin:8px 0 16px' }, b.noInv)),
+        el('div', { clase: 'fila' }, el('a', { clase: 'boton', href: q.createDataURL(12, 24), download: 'QR_' + b.noInv.replace(/[^\w.-]/g, '_') + '.gif' }, 'Descargar'), botonCerrar('Cerrar')));
+    }).catch(falla);
+  }
+
+  // --- Hallazgos ---
+
+  function cargarHallazgos() {
+    return pedir('listarHallazgos').then(function (lista) {
+      var t = vaciar($('t-hallazgos'));
+      if (!lista.length) filaVacia(t, 7, 'No hay hallazgos reportados.');
+      lista.forEach(function (h) {
+        var cambiar = function (estatus) { return function (ev) { ocupar(ev.target, '…', function () { return pedir('resolverHallazgo', h.id, estatus).then(cargarHallazgos); }).catch(falla); }; };
+        t.appendChild(el('tr', null, el('td', null, h.fecha), el('td', null, h.persona + ' (' + h.puesto + ')'),
+          el('td', null, h.tipo === 'OTRA_AREA' ? 'De otra área' : 'Sin registro'),
+          el('td', null, (h.noInv ? h.noInv + ' · ' : '') + h.descripcion + (h.serie ? ' · Serie ' + h.serie : '')),
+          el('td', null, h.ubicacion), el('td', null, h.estatus.charAt(0) + h.estatus.slice(1).toLowerCase()),
+          el('td', null, el('div', { clase: 'fila' },
+            h.fotoId && el('button', { type: 'button', alClic: function (ev) {
+              ocupar(ev.target, '…', function () { return pedir('verFoto', h.id, h.fotoId).then(function (d) {
+                dialogo('Foto del hallazgo', el('img', { src: d, alt: 'Foto del hallazgo', style: 'max-width:100%;max-height:60vh' }), el('div', { clase: 'fila' }, botonCerrar('Cerrar')));
+              }); }).catch(falla);
+            } }, 'Foto'),
+            h.estatus === 'PENDIENTE' ? el('button', { type: 'button', clase: 'principal', alClic: cambiar('ATENDIDO') }, 'Atendido') : el('button', { type: 'button', alClic: cambiar('PENDIENTE') }, 'Reabrir'),
+            h.estatus === 'PENDIENTE' && el('button', { type: 'button', alClic: cambiar('DESCARTADO') }, 'Descartar')))));
+      });
+    });
+  }
+
+  // --- Carga ---
+
+  $('f-carga').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var archivo = $('c-archivo').files[0];
+    var modo = document.querySelector('input[name=modo]:checked').value;
+    ocupar($('btn-cargar'), 'Leyendo…', function () {
+      return cargarScript(EXCEL, 'XLSX').then(function () { return archivo.arrayBuffer(); }).then(function (datos) {
+        // raw en CSV conserva los ceros a la izquierda; en .xlsx se usa el texto que se ve en la celda.
+        var libro = window.XLSX.read(datos, { type: 'array', raw: true });
+        return mapearFilas(window.XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, raw: false, defval: '' }));
+      }).then(function (m) {
+        confirmar('Cargar ' + m.filas.length + ' registros', 'Columnas reconocidas: ' + m.columnas.join(', ') + '. ' +
+          (modo === 'actualizar' ? 'Los bienes existentes se actualizarán.' : 'Los bienes existentes no cambiarán.'), 'Cargar', function () {
+          return pedir('importar', m.filas, modo).then(function (r) {
+            $('f-carga').reset();
+            dialogo('Carga terminada', el('p', { style: 'margin-bottom:16px' }, r.nuevos + ' nuevos, ' + r.actualizados + ' actualizados, ' + r.omitidos + ' omitidos y ' + r.errores + ' con error (sin número, duplicados en la hoja o con importe o estado no válido).'),
+              el('div', { clase: 'fila' }, botonCerrar('Cerrar')));
+          });
+        });
+      });
+    }).catch(falla);
+  });
+
+  // --- Fotos antiguas ---
+
+  $('btn-privatizar').addEventListener('click', function () {
+    var total = { revisadas: 0, errores: 0 };
+    function lote(desde) {
+      return pedir('privatizarFotos', desde).then(function (r) {
+        total.revisadas += r.revisadas; total.errores += r.errores;
+        $('r-privatizar').textContent = total.revisadas + ' fotos revisadas' + (total.errores ? '; ' + total.errores + ' no se pudieron cambiar. Ábralas con la cuenta que las subió.' : '.');
+        return r.siguiente === null ? null : lote(r.siguiente);
+      });
+    }
+    ocupar($('btn-privatizar'), 'Trabajando…', function () { return lote(0); }).then(function () { avisar('Revisión terminada.', 'ok'); }).catch(falla);
+  });
+
+  cargarPuestos().catch(falla);
+})();
+</script>

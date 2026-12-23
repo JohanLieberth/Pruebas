@@ -1,47 +1,62 @@
-# Sistema de Levantamiento de Inventarios Físicos - SMR
+# Inventario Físico SMR
 
-Este sistema ha sido diseñado y optimizado para la **Subdirección de Mejora Regulatoria** utilizando **Google Apps Script**, **Google Sheets**, y librerías modernas de parsing y escaneo en el cliente.
+Levantamiento de bienes con Google Apps Script y Google Sheets.
 
-## 🚀 Instrucciones de Despliegue y Configuración
+- **Personal de campo:** entra a la app web con puesto (LEV-01), PIN y nombre. No necesita cuenta de Google. Solo ve los bienes de su área, sin importes.
+- **Administración:** se abre desde la hoja, en el menú **Inventario SMR > Administrar**. Entra quien pueda editar la hoja.
 
-Siga los siguientes pasos exactos para configurar y desplegar la aplicación en su cuenta institucional de Google Workspace:
+## Instalar o actualizar
 
-1. **Crear la Base de Datos (Google Sheet):**
-   - Cree una nueva hoja de cálculo de Google.
-   - Cámbiele el nombre a `InvetarioMR`, `InventarioMR` o `Inventario`.
-   - No es necesario que cree las pestañas o columnas manualmente; la aplicación realiza una **auto-migración y creación de esquema en lote automática** en su primera ejecución.
+1. Haga una copia de la hoja y trabaje primero en la copia.
+2. Deje la hoja compartida **solo con administradores**. El personal de campo no la necesita.
+3. En la hoja, abra **Extensiones > Apps Script**.
+4. En **Configuración del proyecto**, active «Mostrar el archivo de manifiesto appsscript.json».
+5. Reemplace el contenido del proyecto con estos archivos:
+   - `appsscript.json`
+   - Secuencias de comandos: `Code`, `Datos`, `Puestos`, `Levantamiento`, `Fotos`, `Admin`
+   - HTML: `Index`, `JavaScript`, `Comun`, `Styles`, `Admin`, `AdminJs`
 
-2. **Crear el Proyecto de Google Apps Script:**
-   - En la hoja de cálculo recién creada, vaya a la barra de menú superior, seleccione **Extensiones > Apps Script**.
-   - Esto abrirá el editor de código del proyecto Apps Script.
-   - Elimine cualquier código por defecto y cree los siguientes archivos en el editor:
-     - `Code.gs` (Código del servidor)
-     - `Index.html` (Estructura principal de la app)
-     - `Styles.html` (Estilos responsivos e institucionales de la interfaz)
-     - `JavaScript.html` (Lógica interactiva del cliente)
-   - Copie y pegue los códigos correspondientes proporcionados en este repositorio en cada uno de sus archivos de Apps Script respectivos respetando las mayúsculas y minúsculas exactas del nombre de los archivos.
+   `Admin.gs` y `Admin.html` comparten nombre. Si el editor no lo permite, use `clasp push`, o nombre el primero `Administracion`; no cambia nada más.
+6. Recargue la hoja. Abra **Inventario SMR > Administrar** y autorice los permisos. Esto crea las pestañas y columnas que falten, sin mover ni borrar las existentes.
+7. En Apps Script elija **Implementar > Nueva implementación > Aplicación web**:
+   - **Ejecutar como:** Yo.
+   - **Quién tiene acceso:** Cualquier persona.
 
-3. **Configurar Permisos e Identidad:**
-   - La Web App se ejecuta bajo la identidad del usuario activo (`User accessing the web app`), permitiendo una auditoría y bitácora de movimientos precisa.
-   - En la primera ejecución o despliegue, Google solicitará autorizar permisos para acceder a Google Sheets, Drive (para almacenamiento de evidencias fotográficas) y la sesión del usuario. Otorgue todos los permisos sin inconvenientes.
+   Si «Cualquier persona» no aparece, su organización lo bloquea; pida a su administrador de Google Workspace que lo habilite.
+8. Archive las implementaciones anteriores en **Gestionar implementaciones**: siguen funcionando con el código viejo hasta que lo haga.
 
-4. **Desplegar como Aplicación Web:**
-   - En la esquina superior derecha del editor de Apps Script, haga clic en **Implementar > Nueva implementación**.
-   - En el tipo de implementación, seleccione **Aplicación web**.
-   - Configure las opciones exactas:
-     - **Ejecutar como:** El usuario que accede a la aplicación web (`User accessing the web app`).
-     - **Quién tiene acceso:** Cualquier persona con cuenta de Google dentro de su organización, o `Cualquiera` según los requerimientos de uso en campo.
-   - Haga clic en **Implementar** y copie la URL de la Web App generada. ¡Esa es la URL que compartirá con los operadores de inventario!
+## Preparar un levantamiento
 
----
+1. **Carga de Excel:** suba el inventario. La columna `UBICACION` define las áreas.
+2. **Puestos > Crear puesto:** indique usuario, áreas y fecha de cierre. Copie el PIN; se muestra una sola vez.
+3. Entregue en persona la dirección de la app, el puesto y el PIN.
 
-## 🔧 Resoluciones Técnicas Implementadas (Módulos Críticos)
+## Cambiar de persona
 
-* **Módulo 1: Rendimiento Optimizado (Caché a 5 Minutos):**
-  Las consultas repetitivas a `SpreadsheetApp` son la causa principal de lentitud en Apps Script. Esta implementación lee la base de datos completa con una sola llamada batch `getDataRange().getValues()` y la almacena en el caché seguro del `PropertiesService` con un tiempo de expiración (TTL) de 5 minutos. Cualquier escritura (alta, levantamiento, carga masiva, traslado) invalida inmediatamente el caché de manera inteligente para que los operadores siempre visualicen información actualizada en lote.
+1. En **Puestos**, elija **Relevar**. La persona anterior pierde el acceso de inmediato.
+2. Entregue el PIN nuevo a quien sigue. Entra con el mismo puesto y su propio nombre.
 
-* **Módulo 2: Lector QR y Evidencias por Fotos en Sandbox:**
-  Debido a las estrictas políticas de sandbox del iframe de Google Apps Script (`Permissions-Policy` y bloqueos de seguridad del navegador para el API de cámara `getUserMedia`), los flujos de escaneo de cámara tradicionales suelen fallar silenciosamente en Apps Script. El sistema soluciona esto de raíz integrando un lector de archivos e imágenes QR local robusto mediante la librería `Html5Qrcode.scanFile()`. El operador puede simplemente tomar una foto nítida de un código QR y la app lo decodificará e iniciará la búsqueda automáticamente en milisegundos.
+El avance continúa donde se quedó. Cada bien y cada línea de la bitácora conservan el nombre de quien los registró. El nombre lo declara la persona, así que entregue el PIN solo a quien corresponda.
 
-* **Módulo 3: Mapeo Inteligente de Cabeceras en Carga Masiva:**
-  El parseador de Excel (utilizando la librería `SheetJS`) busca coincidencias con sinonimos e indiferencia a acentos y mayúsculas en la fila de cabeceras de los archivos `.xlsx` y `.csv`. Esto le da al usuario la flexibilidad de cargar plantillas de patrimonio con columnas nombradas indistintamente como "Número de Inventario", "Etiqueta", "No INV", "Id", etc., asociándolos de forma automática con los campos destino de la base de datos.
+## Reglas
+
+- Un bien cuenta como levantado cuando tiene `ESTADO_REAL`. «No localizado» también cuenta.
+- El área sale de `UBICACION` (patrimonio), no de la ubicación real, para que un bien no cambie de puesto al registrarlo.
+- Cinco intentos fallidos bloquean el puesto 15 minutos; un relevo lo desbloquea.
+- Las sesiones duran 8 horas y solo hay una por puesto.
+- Los bienes sin registro o de otra área llegan a **Hallazgos** para que la administración decida.
+
+## Fotos
+
+Se guardan en la carpeta privada «Inventario SMR - Fotos (privada)» del propietario. Para que otros administradores las vean desde el panel, comparta la carpeta con ellos.
+
+Si usó la versión anterior, abra **Fotos antiguas > Hacer privadas las fotos** con la cuenta que las subió.
+
+## Pruebas
+
+```bash
+npm install
+npm test
+```
+
+Las pruebas ejecutan los archivos reales contra un Google Sheets simulado.

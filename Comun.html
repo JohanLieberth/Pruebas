@@ -1,0 +1,84 @@
+<script>
+/* Funciones compartidas por la pantalla de campo y el panel de administración. */
+
+function normalizar(t) {
+  return String(t === null || t === undefined ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Filtra por texto (varias palabras, sin acentos), área, estado, resguardante y persona. */
+function filtrarBienes(bienes, f) {
+  var palabras = normalizar(f.texto).split(' ').filter(String);
+  return bienes.filter(function (b) {
+    if (palabras.length) {
+      var todo = normalizar([b.noInv, b.descripcion, b.serie, b.marca, b.modelo, b.ubicacion, b.ubicacionReal, b.resguardado, b.resguardanteReal].join(' '));
+      if (!palabras.every(function (p) { return todo.indexOf(p) !== -1; })) return false;
+    }
+    if (f.area && normalizar(b.ubicacion || 'SIN UBICACION') !== normalizar(f.area)) return false;
+    if (f.estado === 'pendiente' && b.estadoReal) return false;
+    if (f.estado && f.estado !== 'pendiente' && normalizar(b.estadoReal) !== normalizar(f.estado)) return false;
+    if (f.resguardante && normalizar(b.resguardanteReal || b.resguardado) !== normalizar(f.resguardante)) return false;
+    if (f.persona && normalizar(b.usuarioOperador) !== normalizar(f.persona)) return false;
+    return true;
+  });
+}
+
+function $(id) { return document.getElementById(id); }
+
+/** Crea un elemento. Los hijos de texto se insertan como texto, nunca como HTML. */
+function el(etiqueta, atributos) {
+  var nodo = document.createElement(etiqueta);
+  Object.keys(atributos || {}).forEach(function (k) {
+    var v = atributos[k];
+    if (v === null || v === undefined || v === false) return;
+    if (k === 'alClic') nodo.addEventListener('click', v);
+    else if (k === 'clase') nodo.className = v;
+    else if (k === 'valor') nodo.value = v;
+    else nodo.setAttribute(k, v === true ? '' : v);
+  });
+  Array.prototype.slice.call(arguments, 2).forEach(function (h) {
+    if (h === null || h === undefined || h === false) return;
+    if (Array.isArray(h)) h.forEach(function (x) { nodo.appendChild(x); });
+    else nodo.appendChild(typeof h === 'object' ? h : document.createTextNode(String(h)));
+  });
+  return nodo;
+}
+
+function vaciar(nodo) { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); return nodo; }
+
+function etiquetaEstado(estado) {
+  return el('span', { clase: 'estado ' + normalizar(estado).replace(/ /g, '-') }, estado || 'Pendiente');
+}
+
+var relojAviso = null;
+function avisar(mensaje, tipo) {
+  var a = $('aviso');
+  a.textContent = mensaje; a.className = tipo || ''; a.hidden = false;
+  a.setAttribute('role', tipo === 'error' ? 'alert' : 'status');
+  clearTimeout(relojAviso);
+  relojAviso = setTimeout(function () { a.hidden = true; }, tipo === 'error' ? 9000 : 4500);
+}
+
+/** Llama a una función del servidor y devuelve una promesa. */
+function llamar(funcion, nombre, args, token) {
+  return new Promise(function (resolver, rechazar) {
+    google.script.run
+      .withSuccessHandler(resolver)
+      .withFailureHandler(function (e) {
+        var m = String((e && e.message) || e).replace(/^(Error|Exception):\s*/, '');
+        var codigo = /^(SESION_INVALIDA|ADMIN_INVALIDO):\s*/.exec(m);
+        var error = new Error(codigo ? m.slice(codigo[0].length) : m);
+        error.codigo = codigo ? codigo[1] : '';
+        rechazar(error);
+      })[funcion](nombre, args, token);
+  });
+}
+
+/** Deshabilita el botón mientras corre la tarea para evitar envíos dobles. */
+function ocupar(boton, texto, tarea) {
+  if (boton.disabled) return Promise.resolve();
+  var original = boton.textContent;
+  boton.disabled = true; boton.textContent = texto;
+  var soltar = function () { boton.disabled = false; boton.textContent = original; };
+  return tarea().then(function (r) { soltar(); return r; }, function (e) { soltar(); throw e; });
+}
+</script>

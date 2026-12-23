@@ -1,0 +1,8 @@
+tests/**
+node_modules/**
+docs/**
+package.json
+package-lock.json
+qr_generator.py
+README.md
+.gitignore

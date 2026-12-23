@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <?!= include_('Styles'); ?>
+</head>
+<body class="admin" data-token="<?= token ?>">
+  <div class="pestanas" role="tablist" id="menu">
+    <button type="button" role="tab" data-ver="puestos" aria-selected="true">Puestos</button>
+    <button type="button" role="tab" data-ver="bienes" aria-selected="false">Bienes</button>
+    <button type="button" role="tab" data-ver="hallazgos" aria-selected="false">Hallazgos</button>
+    <button type="button" role="tab" data-ver="carga" aria-selected="false">Carga de Excel</button>
+    <button type="button" role="tab" data-ver="fotos" aria-selected="false">Fotos antiguas</button>
+  </div>
+
+  <section id="s-puestos">
+    <div class="fila" style="margin-bottom:12px;justify-content:space-between">
+      <p class="suave">Cada puesto tiene un área. La persona puede cambiar con un relevo y el avance se conserva.</p>
+      <button type="button" class="principal" id="btn-crear-puesto">Crear puesto</button>
+    </div>
+    <div class="tabla"><table><thead><tr><th>Puesto</th><th>Áreas</th><th>Persona actual</th><th>Avance</th><th>Cierre</th><th>Acciones</th></tr></thead><tbody id="t-puestos"></tbody></table></div>
+  </section>
+
+  <section id="s-bienes" hidden>
+    <div class="rejilla" id="filtros">
+      <div class="campo"><label for="q-texto">Buscar</label><input id="q-texto" type="search" placeholder="Número, descripción, serie…"></div>
+      <div class="campo"><label for="q-area">Área</label><select id="q-area"></select></div>
+      <div class="campo"><label for="q-estado">Estado</label><select id="q-estado">
+        <option value="">Todos</option><option value="pendiente">Pendientes</option><option>Bueno</option><option>Regular</option><option>Malo</option><option>Baja</option><option>No localizado</option></select></div>
+      <div class="campo"><label for="q-resguardante">Resguardante</label><select id="q-resguardante"></select></div>
+      <div class="campo"><label for="q-persona">Levantado por</label><select id="q-persona"></select></div>
+    </div>
+    <div class="fila" style="margin-bottom:9px;justify-content:space-between">
+      <span class="suave" id="q-conteo"></span>
+      <span class="fila"><button type="button" id="btn-limpiar">Quitar filtros</button><button type="button" class="principal" id="btn-alta">Dar de alta un bien</button></span>
+    </div>
+    <div class="tabla"><table><thead><tr><th>No. INV.</th><th>Descripción</th><th>Área</th><th>Ubicación real</th><th>Resguardante</th><th>Estado</th><th>Levantado por</th><th></th></tr></thead><tbody id="t-bienes"></tbody></table></div>
+    <button type="button" id="btn-mas" style="margin-top:10px" hidden>Ver más</button>
+  </section>
+
+  <section id="s-hallazgos" hidden>
+    <div class="tabla"><table><thead><tr><th>Fecha</th><th>Reportó</th><th>Tipo</th><th>Bien</th><th>Encontrado en</th><th>Estatus</th><th>Acciones</th></tr></thead><tbody id="t-hallazgos"></tbody></table></div>
+  </section>
+
+  <section id="s-carga" hidden>
+    <form class="panel" id="f-carga" style="max-width:640px">
+      <h2 style="margin-bottom:12px">Cargar bienes desde Excel o CSV</h2>
+      <div class="campo"><label for="c-archivo">Archivo (.xlsx o .csv)</label><input type="file" id="c-archivo" accept=".xlsx,.csv" required>
+        <p class="ayuda">Se usa la primera pestaña; la primera fila debe tener los encabezados. La columna del número de inventario es obligatoria.</p></div>
+      <p style="font-weight:600">Si el número ya existe</p>
+      <label class="opcion"><input type="radio" name="modo" value="omitir" checked>Dejarlo como está</label>
+      <label class="opcion"><input type="radio" name="modo" value="actualizar">Actualizar sus datos</label>
+      <p class="ayuda" style="margin-bottom:14px">Las celdas vacías del archivo nunca borran datos.</p>
+      <button class="principal" id="btn-cargar">Revisar archivo</button>
+    </form>
+  </section>
+
+  <section id="s-fotos" hidden>
+    <div class="panel" style="max-width:640px">
+      <h2 style="margin-bottom:9px">Quitar el acceso público</h2>
+      <p style="margin-bottom:14px">La versión anterior compartía cada foto con cualquiera que tuviera el enlace. Este botón las vuelve privadas. Úselo con la cuenta propietaria de las fotos.</p>
+      <button type="button" class="principal" id="btn-privatizar">Hacer privadas las fotos</button>
+      <p id="r-privatizar" style="margin-top:12px" role="status"></p>
+    </div>
+  </section>
+
+  <dialog id="dialogo" aria-labelledby="dlg-titulo"><h2 id="dlg-titulo"></h2><div id="dlg-cuerpo" style="margin-top:14px"></div></dialog>
+  <div id="aviso" role="status" hidden></div>
+
+  <?!= include_('Comun'); ?>
+  <?!= include_('AdminJs'); ?>
+</body>
+</html>
