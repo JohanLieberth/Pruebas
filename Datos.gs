@@ -107,7 +107,7 @@ function asegurarEsquema_() {
     var sobran = hoja.getMaxColumns() - ultima;
     if (sobran < faltan.length) hoja.insertColumnsAfter(hoja.getMaxColumns(), faltan.length - sobran);
     hoja.getRange(1, ultima + 1, 1, faltan.length).setValues([faltan])
-      .setBackground('#1B5E20').setFontColor('#FFFFFF').setFontWeight('bold');
+      .setBackground('#1C256A').setFontColor('#FFFFFF').setFontWeight('bold');
   });
 }
 
