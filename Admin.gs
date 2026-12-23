@@ -24,7 +24,7 @@ function abrirAdministracion() {
   });
   var token = aleatorio_();
   CacheService.getScriptCache().put('ADM_' + sha256_(token), actor, SEGUNDOS_ADMIN);
-  var plantilla = HtmlService.createTemplateFromFile('Admin');
+  var plantilla = HtmlService.createTemplateFromFile('Panel');
   plantilla.token = token;
   ui.showModalDialog(plantilla.evaluate().setWidth(1200).setHeight(760), 'Administrar inventario');
 }
@@ -142,9 +142,8 @@ function altaBien_(actor, datos) {
   if (!nuevo.descripcion) throw new Error('Escriba la descripción.');
   return conBloqueo_(function () {
     var bienes = leerBienes_();
-    if (bienes.some(function (b) { return normalizar_(b.noInv) === normalizar_(noInv); })) {
-      throw new Error('El No. INV. ' + noInv + ' ya existe.');
-    }
+    var previos = coincidencias_(bienes, noInv);
+    if (previos.length) throw new Error('El No. INV. ' + previos[0].noInv + ' ya existe.');
     nuevo.no = mayorConsecutivo_(bienes) + 1;
     nuevo.noInv = noInv;
     nuevo.ultimaActualizacion = new Date();
@@ -186,6 +185,13 @@ function escribirCambios_(tabla, cambios) {
   });
 }
 
+var MAX_DETALLES = 50;
+
+/**
+ * Carga de Excel. En bienes existentes corrige solo datos patrimoniales; los de
+ * levantamiento se llenan únicamente si están vacíos, para no revertir el
+ * trabajo de campo con un archivo exportado antes.
+ */
 function importar_(actor, filas, modo) {
   if (modo !== 'omitir' && modo !== 'actualizar') throw new Error('Elija una opción para los duplicados.');
   if (!Array.isArray(filas)) throw new Error('El archivo no tiene filas.');
@@ -193,53 +199,80 @@ function importar_(actor, filas, modo) {
     asegurarEsquema_();
     var tabla = leerTabla_(HOJA_BIENES);
     var bienes = bienesDeTabla_(tabla);
-    var porNumero = {};
-    bienes.forEach(function (b) {
-      var clave = 'n:' + normalizar_(b.noInv);
-      (porNumero[clave] = porNumero[clave] || []).push(b);
-    });
-    var r = { nuevos: 0, actualizados: 0, omitidos: 0, errores: 0 };
+    var exactos = {};
+    var porCeros = {};
+    var indexar = function (b) {
+      var a = 'n:' + normalizar_(b.noInv); var c = 'n:' + sinCeros_(b.noInv);
+      (exactos[a] = exactos[a] || []).push(b);
+      (porCeros[c] = porCeros[c] || []).push(b);
+    };
+    bienes.forEach(indexar);
+    var r = { nuevos: 0, actualizados: 0, omitidos: 0, errores: 0, detalles: [] };
     var cambios = {};
+    var movimientos = [];
     var nuevos = [];
     var consecutivo = mayorConsecutivo_(bienes);
 
-    filas.forEach(function (fila) {
-      var noInv, datos;
+    filas.forEach(function (fila, i) {
+      var noInv = '';
       try {
-        noInv = textoLimpio_(fila['No. INV.'], 'No. INV.');
-        if (!noInv) throw new Error('Sin número.');
-        datos = filaImportada_(fila);
+        noInv = textoLimpio_(fila && fila['No. INV.'], 'No. INV.');
+        if (!noInv) throw new Error('Falta el número de inventario.');
+        var datos = filaImportada_(fila);
+        var previos = exactos['n:' + normalizar_(noInv)] || porCeros['n:' + sinCeros_(noInv)];
+
+        if (!previos) {
+          datos.no = ++consecutivo;
+          datos.noInv = noInv;
+          datos.ultimaActualizacion = new Date();
+          if (datos.estadoReal) datos.usuarioOperador = 'ADMIN / ' + actor;
+          nuevos.push(aEncabezados_(datos));
+          indexar({ noInv: noInv, nuevo: true });
+          r.nuevos++;
+          return;
+        }
+        if (previos[0].nuevo) {
+          if (normalizar_(previos[0].noInv) !== normalizar_(noInv)) {
+            throw new Error('Solo se distingue de ' + previos[0].noInv + ' por los ceros a la izquierda.');
+          }
+          r.omitidos++;
+          return;
+        }
+        if (modo === 'omitir') { r.omitidos++; return; }
+        if (previos.length > 1) throw new Error('El número está repetido en la hoja.');
+
+        var bien = previos[0];
+        var anterior = {};
+        var nuevo = {};
+        Object.keys(datos).forEach(function (c) {
+          var esReal = CAMPOS_REALES.indexOf(c) !== -1;
+          if (esReal && (bien.estadoReal || bien[c])) return;
+          var igual = c === 'importe' ? Number(bien[c]) === datos[c] : bien[c] === String(datos[c]);
+          if (!igual) { anterior[c] = bien[c]; nuevo[c] = datos[c]; }
+        });
+        if (!Object.keys(nuevo).length) { r.omitidos++; return; }
+        if (nuevo.estadoReal) {
+          nuevo.ultimaActualizacion = new Date();
+          nuevo.usuarioOperador = 'ADMIN / ' + actor;
+        }
+        cambios[bien.fila] = Object.assign(cambios[bien.fila] || {}, aEncabezados_(nuevo));
+        movimientos.push({ accion: 'CARGA_CAMBIO', usuario: actor, noInv: bien.noInv, detalle: { anterior: anterior, nuevo: nuevo } });
+        r.actualizados++;
       } catch (e) {
         r.errores++;
-        return;
-      }
-      var clave = 'n:' + normalizar_(noInv);
-      var existentes = porNumero[clave];
-      if (!existentes) {
-        datos.no = ++consecutivo;
-        datos.noInv = noInv;
-        datos.ultimaActualizacion = new Date();
-        if (datos.estadoReal) datos.usuarioOperador = 'ADMIN / ' + actor;
-        nuevos.push(aEncabezados_(datos));
-        porNumero[clave] = [{ nuevo: true }];
-        r.nuevos++;
-      } else if (modo === 'omitir' || existentes[0].nuevo) {
-        r.omitidos++;
-      } else if (existentes.length > 1) {
-        r.errores++;
-      } else {
-        if (CAMPOS_REALES.some(function (c) { return c in datos; })) {
-          datos.ultimaActualizacion = new Date();
-          datos.usuarioOperador = 'ADMIN / ' + actor;
+        if (r.detalles.length < MAX_DETALLES) {
+          r.detalles.push({ fila: Number(fila && fila.FILA) || i + 2, noInv: noInv, motivo: e.message });
         }
-        cambios[existentes[0].fila] = aEncabezados_(datos);
-        r.actualizados++;
       }
     });
 
+    // La bitácora va primero: si la ejecución se corta, quedan los valores anteriores.
+    registrarMovimientos_(movimientos.concat({
+      accion: 'CARGA_EXCEL', usuario: actor,
+      detalle: { modo: modo, nuevos: r.nuevos, actualizados: r.actualizados, omitidos: r.omitidos, errores: r.errores }
+    }));
     escribirCambios_(tabla, cambios);
     agregarFilas_(HOJA_BIENES, nuevos);
-    registrarBitacora_({ accion: 'CARGA_EXCEL', usuario: actor, detalle: { modo: modo, resultado: r } });
     return r;
   });
 }

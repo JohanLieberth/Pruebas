@@ -24,7 +24,7 @@ function crearEntorno(op = {}) {
   const estado = { ahora: op.ahora || Date.parse('2026-12-23T16:00:00Z'), email: op.email || '',
     enHoja: !!op.enHoja, soloLectura: false, fallaFoto: false };
   const props = {}; const cache = {}; const archivos = {}; const carpetas = {}; const dialogos = []; const menus = [];
-  let bloqueos = 0; let conteoId = 0; let maxBloqueos = 0;
+  let bloqueos = 0; let conteoId = 0; let maxBloqueos = 0; let veces = 0;
   const hojas = {}; const orden = [];
 
   class FechaSimulada extends Date {
@@ -126,7 +126,7 @@ function crearEntorno(op = {}) {
       put: (k, v, s) => { if (k.length > 250) throw new Error('Clave demasiado larga'); cache[k] = { v: String(v), vence: estado.ahora + s * 1000 }; },
       remove: (k) => { delete cache[k]; }
     }) },
-    LockService: { getScriptLock: () => ({ waitLock: () => { bloqueos++; maxBloqueos = Math.max(maxBloqueos, bloqueos); }, releaseLock: () => { bloqueos--; } }) },
+    LockService: { getScriptLock: () => ({ waitLock: () => { bloqueos++; veces++; maxBloqueos = Math.max(maxBloqueos, bloqueos); }, releaseLock: () => { bloqueos--; } }) },
     DriveApp: {
       Access: { PRIVATE: 'PRIVATE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
       createFolder: (n) => { const id = 'carpeta' + (Object.keys(carpetas).length + 1); carpetas[id] = n; return carpeta(id); },
@@ -161,7 +161,7 @@ function crearEntorno(op = {}) {
   fs.readdirSync(RAIZ).filter((f) => f.endsWith('.gs')).sort()
     .forEach((f) => vm.runInContext(fs.readFileSync(path.join(RAIZ, f), 'utf8'), ctx, { filename: f }));
   return { g: ctx, hojas, archivos, carpetas, props, cache, dialogos, menus, estado, crearArchivo,
-    bloqueosAbiertos: () => bloqueos, maxBloqueos: () => maxBloqueos };
+    bloqueosAbiertos: () => bloqueos, vecesBloqueado: () => veces, maxBloqueos: () => maxBloqueos };
 }
 
 /** Bien i: impares en «Área Jurídica», pares en «Archivo». */

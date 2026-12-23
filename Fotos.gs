@@ -29,23 +29,25 @@ function guardarArchivoFoto_(foto, referencia) {
   return carpetaFotos_().createFile(Utilities.newBlob(foto.bytes, foto.tipo, nombre));
 }
 
-function subirFoto_(sesion, noInv, dataUrl) {
+function subirFoto_(sesion, noInv, dataUrl, opId) {
   var foto = decodificarFoto_(dataUrl);
   return conBloqueo_(function () {
     confirmarSesion_(sesion);
-    var bien = buscarBien_(noInv);
-    exigirArea_(sesion, bien);
-    var fotos = fotosDe_(bien);
-    if (fotos.length >= MAX_FOTOS) throw new Error('Este bien ya tiene ' + MAX_FOTOS + ' fotos.');
-    var archivo = guardarArchivoFoto_(foto, bien.noInv);
-    try {
-      escribirCampos_(bien.fila, { FOTO_ID: fotos.concat(archivo.getId()).join(',') });
-    } catch (e) {
-      archivo.setTrashed(true);
-      throw e;
-    }
-    registrarBitacora_({ accion: 'FOTO_ADJUNTA', noInv: bien.noInv, puesto: sesion.usuario, persona: sesion.persona, detalle: { fotoId: archivo.getId() } });
-    return { fotoId: archivo.getId() };
+    return unaVez_(sesion, opId, function () {
+      var bien = buscarBien_(noInv);
+      exigirArea_(sesion, bien);
+      var fotos = fotosDe_(bien);
+      if (fotos.length >= MAX_FOTOS) throw new Error('Este bien ya tiene ' + MAX_FOTOS + ' fotos.');
+      var archivo = guardarArchivoFoto_(foto, bien.noInv);
+      try {
+        escribirCampos_(bien.fila, { FOTO_ID: fotos.concat(archivo.getId()).join(',') });
+      } catch (e) {
+        archivo.setTrashed(true);
+        throw e;
+      }
+      registrarBitacora_({ accion: 'FOTO_ADJUNTA', noInv: bien.noInv, puesto: sesion.usuario, persona: sesion.persona, detalle: { fotoId: archivo.getId() } });
+      return { fotoId: archivo.getId() };
+    });
   });
 }
 
@@ -73,10 +75,12 @@ function borrarFoto_(actor, noInv, fotoId) {
   return conBloqueo_(function () {
     var bien = buscarBien_(noInv);
     exigirFotoDe_(bien, fotoId);
-    DriveApp.getFileById(fotoId).setTrashed(true);
+    // Si ya no existe o es de otra cuenta, se quita la referencia de todos modos.
+    var enPapelera = true;
+    try { DriveApp.getFileById(fotoId).setTrashed(true); } catch (e) { enPapelera = false; }
     escribirCampos_(bien.fila, { FOTO_ID: fotosDe_(bien).filter(function (id) { return id !== fotoId; }).join(',') });
-    registrarBitacora_({ accion: 'FOTO_ELIMINADA', usuario: actor, noInv: bien.noInv, detalle: { fotoId: fotoId } });
-    return true;
+    registrarBitacora_({ accion: 'FOTO_ELIMINADA', usuario: actor, noInv: bien.noInv, detalle: { fotoId: fotoId, enPapelera: enPapelera } });
+    return { enPapelera: enPapelera };
   });
 }
 

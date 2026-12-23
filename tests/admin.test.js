@@ -59,7 +59,7 @@ test('trasladar no marca como levantado', () => {
 test('importar en hoja nueva', () => {
   const e = crearEntorno({ hojas: { 'Hoja 1': [] } }); const t = abrirAdmin(e);
   const r = e.g.ejecutarAdmin('importar', [[{ 'No. INV.': '00123', DESCRIPCION: 'A', IMPORTE: '$1,774.00', UBICACION: 'Archivo' }, { 'No. INV.': '' }, { 'No. INV.': '00123' }], 'omitir'], t);
-  assert.deepEqual({ ...r }, { nuevos: 1, actualizados: 0, omitidos: 1, errores: 1 });
+  assert.deepEqual([r.nuevos, r.actualizados, r.omitidos, r.errores], [1, 0, 1, 1]);
   assert.equal(e.hojas['Inventario-MR'][1][1], '00123');
   assert.equal(e.hojas['Inventario-MR'][1][7], 1774);
 });
@@ -73,7 +73,7 @@ test('importar no pisa levantamientos, notas ni fórmulas', () => {
   assert.equal(admin('importar', [{ 'No. INV.': '00777', DESCRIPCION: 'NUEVA' }], 'omitir').omitidos, 1);
   assert.equal(JSON.stringify(hoja(e)), antes);
   const r = admin('importar', [{ 'No. INV.': '00777', DESCRIPCION: 'NUEVA', ESTADO_REAL: '', SERIE: '' }, { 'No. INV.': '5', DESCRIPCION: 'B' }], 'actualizar');
-  assert.deepEqual({ ...r }, { nuevos: 1, actualizados: 1, omitidos: 0, errores: 0 });
+  assert.deepEqual([r.nuevos, r.actualizados, r.omitidos, r.errores], [1, 1, 0, 0]);
   assert.deepEqual([hoja(e)[1][1], hoja(e)[1][2], hoja(e)[1][3], hoja(e)[1][12], hoja(e)[1][16]], ['00777', 'NUEVA', 'SER1', 'Bueno', f]);
   assert.equal(hoja(e)[2][16], 'nota');
   assert.throws(() => admin('importar', [], 'borrar'), /opción/i);

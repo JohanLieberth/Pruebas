@@ -14,6 +14,7 @@
   var fotosNuevas = [];   // { nombre, dataUrl } pendientes de subir
   var borrador = null;    // formulario interrumpido por fin de sesión
   var tipoHallazgo = 'SIN_REGISTRO';
+  var opHallazgo = '';    // identifica el reporte para no duplicarlo al reintentar
   var pestana = 'pendientes';
   var limite = POR_PAGINA;
 
@@ -39,6 +40,17 @@
     avisar(e.message, 'error');
   }
 
+  function nuevoId() { return 'op-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12); }
+
+  /** Mientras se guarda, no se puede cambiar de pantalla: la respuesta es de este bien. */
+  function retener(tarea) {
+    var ids = ['btn-volver', 'btn-volver2', 'btn-salir', 'd-foto', 'btn-guardar', 'btn-reintentar'];
+    ids.forEach(function (id) { $(id).disabled = true; });
+    $('d-fotos').inert = true;
+    var soltar = function () { ids.forEach(function (id) { $(id).disabled = false; }); $('d-fotos').inert = false; };
+    return tarea().then(function (r) { soltar(); return r; }, function (e) { soltar(); throw e; });
+  }
+
   // --- Sesión ---
 
   function cerrar() {
@@ -56,7 +68,7 @@
       borrador = { usuario: sesion.usuario, persona: sesion.persona, vista: 'ficha', noInv: actual.noInv,
         valores: [$('d-estado').value, $('d-ubicacion').value, $('d-resguardante').value], fotos: fotosNuevas };
     } else if (!$('v-hallazgo').hidden) {
-      borrador = { usuario: sesion.usuario, persona: sesion.persona, vista: 'hallazgo', tipo: tipoHallazgo,
+      borrador = { usuario: sesion.usuario, persona: sesion.persona, vista: 'hallazgo', tipo: tipoHallazgo, opId: opHallazgo,
         valores: [$('h-numero').value, $('h-descripcion').value, $('h-serie').value, $('h-ubicacion').value] };
     }
   }
@@ -68,6 +80,7 @@
     if (b.vista === 'hallazgo') {
       abrirHallazgo(b.tipo, {});
       ['h-numero', 'h-descripcion', 'h-serie', 'h-ubicacion'].forEach(function (id, i) { $(id).value = b.valores[i]; });
+      opHallazgo = b.opId;
     } else {
       var bien = datos.bienes.filter(function (x) { return x.noInv === b.noInv; })[0];
       if (!bien) return false;
@@ -148,11 +161,15 @@
   $('l-filtro').addEventListener('input', function () { limite = POR_PAGINA; pintarLista(); });
   $('btn-mas').addEventListener('click', function () { limite += POR_PAGINA; pintarLista(); });
   function volver() { actual = null; fotosNuevas = []; pintarLista(); mostrar('lista'); }
-  $('btn-volver').addEventListener('click', volver);
+  $('btn-volver').addEventListener('click', function () {
+    if (fotosNuevas.some(function (f) { return f.fallo; }) && !window.confirm('Hay fotos sin subir. ¿Salir y descartarlas?')) return;
+    volver();
+  });
   $('btn-volver2').addEventListener('click', volver);
 
   function buscar(numero) {
     return pedir('consultarBien', [numero]).then(function (r) {
+      if ($('v-lista').hidden) return; // ya abrió otra cosa mientras respondía
       $('b-numero').value = '';
       if (r.enMiArea) abrirFicha(r.bien); else abrirHallazgo('OTRA_AREA', r.bien);
     });
@@ -258,7 +275,7 @@
     if (archivos.length > espacio) avisar('Máximo 3 fotos por bien. Se tomaron las primeras ' + espacio + '.', 'error');
     Promise.all(archivos.slice(0, espacio).map(window.prepararFoto)).then(function (urls) {
       if (actual !== bien) return;
-      urls.forEach(function (u) { fotosNuevas.push({ dataUrl: u }); });
+      urls.forEach(function (u) { fotosNuevas.push({ dataUrl: u, opId: nuevoId() }); });
       pintarFotos();
     }).catch(falla);
   });
@@ -267,10 +284,10 @@
   function subirFotos(bien) {
     return fotosNuevas.slice().reduce(function (cadena, f) {
       return cadena.then(function () {
-        return pedir('subirFoto', [bien.noInv, f.dataUrl]).then(function (r) {
+        return pedir('subirFoto', [bien.noInv, f.dataUrl, f.opId]).then(function (r) {
           bien.fotos.push(r.fotoId);
           fotosNuevas = fotosNuevas.filter(function (x) { return x !== f; });
-        }, function (e) { if (e.codigo) throw e; f.fallo = true; });
+        }, function (e) { if (e.codigo) throw e; f.fallo = true; f.error = e.message; });
       });
     }, Promise.resolve());
   }
@@ -279,7 +296,7 @@
     return subirFotos(bien).then(function () {
       if (!fotosNuevas.length) { avisar('Bien ' + bien.noInv + ' guardado.', 'ok'); volver(); return; }
       pintarFotos();
-      avisar('El levantamiento se guardó, pero faltó subir ' + fotosNuevas.length + ' foto(s). Toque «Reintentar foto».', 'error');
+      avisar('El levantamiento se guardó, pero faltó subir ' + fotosNuevas.length + ' foto(s): ' + fotosNuevas[0].error + ' Toque «Reintentar foto».', 'error');
     });
   }
 
@@ -287,24 +304,26 @@
     ev.preventDefault();
     var bien = actual;
     var valores = { estadoReal: $('d-estado').value, ubicacionReal: $('d-ubicacion').value.trim(), resguardanteReal: $('d-resguardante').value.trim() };
-    ocupar($('btn-guardar'), 'Guardando…', function () {
+    $('btn-guardar').textContent = 'Guardando…';
+    retener(function () {
       return pedir('guardarLevantamiento', [bien.noInv, valores]).then(function (r) {
         datos.avance = r.avance;
         datos.bienes.concat(bien).forEach(function (b) { if (b.noInv === bien.noInv) Object.assign(b, valores); });
         actual = bien = datos.bienes.filter(function (b) { return b.noInv === bien.noInv; })[0] || bien;
         return terminarFotos(bien);
       });
-    }).catch(falla);
+    }).catch(falla).then(function () { $('btn-guardar').textContent = 'Guardar'; });
   });
 
   $('btn-reintentar').addEventListener('click', function () {
-    ocupar($('btn-reintentar'), 'Subiendo…', function () { return terminarFotos(actual); }).catch(falla);
+    $('btn-reintentar').textContent = 'Subiendo…';
+    retener(function () { return terminarFotos(actual); }).catch(falla).then(function () { $('btn-reintentar').textContent = 'Reintentar foto'; });
   });
 
   // --- Hallazgos ---
 
   function abrirHallazgo(tipo, bien) {
-    tipoHallazgo = tipo;
+    tipoHallazgo = tipo; opHallazgo = nuevoId();
     var otra = tipo === 'OTRA_AREA';
     $('f-hallazgo').reset();
     $('h-titulo').textContent = otra ? 'Bien de otra área' : 'Bien sin registro';
@@ -320,12 +339,12 @@
   $('f-hallazgo').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var archivo = $('h-foto').files[0];
-    ocupar($('btn-reportar'), 'Enviando…', function () {
+    ocupar($('btn-reportar'), 'Enviando…', function () { return retener(function () {
       return (archivo ? window.prepararFoto(archivo) : Promise.resolve('')).then(function (foto) {
         return pedir('reportarHallazgo', [{ tipo: tipoHallazgo, noInv: $('h-numero').value, descripcion: $('h-descripcion').value,
-          serie: $('h-serie').value, ubicacion: $('h-ubicacion').value, foto: foto }]);
+          serie: $('h-serie').value, ubicacion: $('h-ubicacion').value, foto: foto, opId: opHallazgo }]);
       }).then(function (r) { $('b-numero').value = ''; volver(); avisar('Reporte ' + r.id + ' enviado.', 'ok'); });
-    }).catch(falla);
+    }); }).catch(falla);
   });
 
   // --- Inicio ---

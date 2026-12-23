@@ -6,8 +6,8 @@ var EQUIVALENCIAS = {
   'No. INV.': ['no. inv.', 'no. inv', 'no inv', 'no. inventario', 'no. de inventario', 'numero inventario', 'numero de inventario', 'etiqueta', 'inventario'],
   'DESCRIPCION': ['descripcion', 'articulo', 'desc'], 'SERIE': ['serie', 'no. serie', 'no. de serie', 'numero de serie'],
   'MODELO': ['modelo'], 'MARCA': ['marca'], 'ESTADO': ['estado', 'estado patrimonio'], 'IMPORTE': ['importe', 'valor', 'costo'],
-  'UBICACION': ['ubicacion', 'area'], 'RESGUARDADO': ['resguardado', 'resguardo', 'resguardado por'],
-  'RESGUARDANTE_REAL': ['resguardante_real', 'resguardante real', 'resguardante'],
+  'UBICACION': ['ubicacion', 'area'], 'RESGUARDADO': ['resguardado', 'resguardo', 'resguardado por', 'resguardante'],
+  'RESGUARDANTE_REAL': ['resguardante_real', 'resguardante real'],
   'UBICACION_REAL': ['ubicacion_real', 'ubicacion real'], 'ESTADO_REAL': ['estado_real', 'estado real']
 };
 
@@ -22,14 +22,43 @@ function mapearFilas(matriz) {
     }
   });
   if (!('No. INV.' in indices)) throw new Error('El archivo no tiene una columna de número de inventario.');
-  var filas = matriz.slice(1).filter(function (f) { return f && f.some(function (c) { return String(c === null || c === undefined ? '' : c).trim() !== ''; }); })
-    .map(function (f) {
-      var o = {};
-      Object.keys(indices).forEach(function (h) { var v = f[indices[h]]; o[h] = v === null || v === undefined ? '' : String(v).trim(); });
-      return o;
-    });
+  var texto = function (v) { return String(v === null || v === undefined ? '' : v).trim(); };
+  var filas = [];
+  matriz.slice(1).forEach(function (f, i) {
+    if (!f || !f.some(function (c) { return texto(c) !== ''; })) return;
+    var o = { FILA: i + 2 };
+    Object.keys(indices).forEach(function (h) { o[h] = texto(f[indices[h]]); });
+    filas.push(o);
+  });
+  var usados = Object.keys(indices).map(function (h) { return indices[h]; });
+  var ignoradas = matriz[0].map(texto).filter(function (h, i) { return h && usados.indexOf(i) === -1; });
   if (!filas.length) throw new Error('El archivo no tiene registros.');
-  return { columnas: Object.keys(indices), filas: filas };
+  return { columnas: Object.keys(indices), ignoradas: ignoradas, filas: filas };
+}
+
+/** Valor real de la celda, no el redondeado que se ve. Conserva formatos como 00000. */
+function celdaATexto(c) {
+  if (!c || c.t === 'e' || c.v === null || c.v === undefined) return '';
+  if (c.t === 'n' && /^0\d+$/.test(c.w || '')) return c.w;
+  return String(c.v);
+}
+
+function matrizDeHoja(hoja) {
+  var u = window.XLSX.utils;
+  if (!hoja['!ref']) return [[]];
+  var r = u.decode_range(hoja['!ref']);
+  var matriz = [];
+  for (var f = 0; f <= r.e.r; f++) {
+    var fila = [];
+    for (var c = 0; c <= r.e.c; c++) fila.push(celdaATexto(hoja[u.encode_cell({ r: f, c: c })]));
+    matriz.push(fila);
+  }
+  return matriz;
+}
+
+/** CSV en UTF-8 o, si no lo es, en la codificación de Excel en español. */
+function leerCsv(datos) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(datos); } catch (e) { return new TextDecoder('windows-1252').decode(datos); }
 }
 
 (function () {
@@ -230,7 +259,7 @@ function mapearFilas(matriz) {
       var img = el('img', { alt: 'Foto de evidencia' });
       var fig = el('figure', null, img, el('button', { type: 'button', clase: 'enlace', alClic: function () {
         confirmar('Eliminar foto', 'La foto irá a la papelera de Drive.', 'Eliminar', function () {
-          return pedir('borrarFoto', b.noInv, id).then(function () { cerrarDialogo(); avisar('Foto eliminada.', 'ok'); return cargarBienes(); });
+          return pedir('borrarFoto', b.noInv, id).then(function (r) { cerrarDialogo(); avisar(r.enPapelera ? 'Foto eliminada.' : 'La foto se quitó del bien, pero su archivo no se pudo borrar de Drive.', 'ok'); return cargarBienes(); });
         });
       } }, 'Eliminar'));
       fotos.appendChild(fig);
@@ -303,15 +332,17 @@ function mapearFilas(matriz) {
     var modo = document.querySelector('input[name=modo]:checked').value;
     ocupar($('btn-cargar'), 'Leyendo…', function () {
       return cargarScript(EXCEL, 'XLSX').then(function () { return archivo.arrayBuffer(); }).then(function (datos) {
-        // raw en CSV conserva los ceros a la izquierda; en .xlsx se usa el texto que se ve en la celda.
-        var libro = window.XLSX.read(datos, { type: 'array', raw: true });
-        return mapearFilas(window.XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, raw: false, defval: '' }));
+        // En CSV, raw conserva los ceros a la izquierda.
+        var libro = /\.csv$/i.test(archivo.name) ? window.XLSX.read(leerCsv(datos), { type: 'string', raw: true }) : window.XLSX.read(datos, { type: 'array' });
+        return mapearFilas(matrizDeHoja(libro.Sheets[libro.SheetNames[0]]));
       }).then(function (m) {
-        confirmar('Cargar ' + m.filas.length + ' registros', 'Columnas reconocidas: ' + m.columnas.join(', ') + '. ' +
-          (modo === 'actualizar' ? 'Los bienes existentes se actualizarán.' : 'Los bienes existentes no cambiarán.'), 'Cargar', function () {
+        confirmar('Cargar ' + m.filas.length + ' registros', 'Columnas reconocidas: ' + m.columnas.join(', ') + '. ' + (m.ignoradas.length ? 'No se cargarán: ' + m.ignoradas.join(', ') + '. ' : '') +
+          (modo === 'actualizar' ? 'En los bienes existentes se corregirán los datos de patrimonio; lo levantado en campo no se cambia.' : 'Los bienes existentes no cambiarán.'), 'Cargar', function () {
           return pedir('importar', m.filas, modo).then(function (r) {
             $('f-carga').reset();
-            dialogo('Carga terminada', el('p', { style: 'margin-bottom:16px' }, r.nuevos + ' nuevos, ' + r.actualizados + ' actualizados, ' + r.omitidos + ' omitidos y ' + r.errores + ' con error (sin número, duplicados en la hoja o con importe o estado no válido).'),
+            dialogo('Carga terminada', el('p', { style: 'margin-bottom:16px' }, r.nuevos + ' nuevos, ' + r.actualizados + ' actualizados, ' + r.omitidos + ' sin cambios y ' + r.errores + ' con error.'),
+              el('ul', { clase: 'chico', style: 'max-height:240px;overflow:auto' }, r.detalles.map(function (d) { return el('li', null, 'Fila ' + d.fila + (d.noInv ? ' (' + d.noInv + ')' : '') + ': ' + d.motivo); })),
+              el('p', { clase: 'chico suave', style: 'margin-bottom:16px' }, r.errores > r.detalles.length ? 'Se muestran los primeros ' + r.detalles.length + ' errores.' : ''),
               el('div', { clase: 'fila' }, botonCerrar('Cerrar')));
           });
         });

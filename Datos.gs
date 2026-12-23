@@ -149,18 +149,22 @@ function leerBienes_() {
   return bienesDeTabla_(leerTabla_(HOJA_BIENES));
 }
 
+function sinCeros_(noInv) {
+  return normalizar_(noInv).replace(/^0+(?=.)/, '');
+}
+
 /**
- * Busca por número exacto. Si no hay, ignora los ceros a la izquierda: la hoja
- * pudo perderlos al guardar la etiqueta como número.
+ * Bienes con ese número exacto. Si no hay, ignora los ceros a la izquierda: la
+ * hoja pudo perderlos al guardar la etiqueta como número.
  */
+function coincidencias_(bienes, noInv) {
+  var exactas = bienes.filter(function (b) { return normalizar_(b.noInv) === normalizar_(noInv); });
+  return exactas.length ? exactas : bienes.filter(function (b) { return sinCeros_(b.noInv) === sinCeros_(noInv); });
+}
+
 function buscarEn_(bienes, noInv) {
-  var buscado = normalizar_(noInv);
-  if (!buscado) throw new Error('Escriba el número de inventario.');
-  var hallados = bienes.filter(function (b) { return normalizar_(b.noInv) === buscado; });
-  if (!hallados.length) {
-    var sinCeros = function (t) { return normalizar_(t).replace(/^0+(?=.)/, ''); };
-    hallados = bienes.filter(function (b) { return sinCeros(b.noInv) === sinCeros(noInv); });
-  }
+  if (!normalizar_(noInv)) throw new Error('Escriba el número de inventario.');
+  var hallados = coincidencias_(bienes, noInv);
   if (!hallados.length) throw new Error('No se encontró ningún bien con No. INV. ' + String(noInv).slice(0, 60) + '.');
   if (hallados.length > 1) {
     throw new Error('El No. INV. ' + hallados[0].noInv + ' está duplicado en la hoja (filas ' +
@@ -243,8 +247,27 @@ function conBloqueo_(fn) {
   }
 }
 
+/**
+ * Ejecuta una sola vez una operación que el celular puede reintentar porque
+ * perdió la respuesta. Usar dentro del bloqueo.
+ */
+function unaVez_(sesion, opId, fn) {
+  if (typeof opId !== 'string' || !/^[\w-]{8,60}$/.test(opId)) return fn();
+  var cache = CacheService.getScriptCache();
+  var clave = 'OP_' + sesion.usuario + '_' + opId;
+  var previo = cache.get(clave);
+  if (previo) return JSON.parse(previo);
+  var resultado = fn();
+  cache.put(clave, JSON.stringify(resultado), 21600);
+  return resultado;
+}
+
 function registrarBitacora_(m) {
-  agregarFilas_(HOJA_BITACORA, [{
+  registrarMovimientos_([m]);
+}
+
+function registrarMovimientos_(movimientos) {
+  agregarFilas_(HOJA_BITACORA, movimientos.map(function (m) { return {
     'Fecha': new Date(),
     'Usuario': m.usuario || 'Campo',
     'Accion': m.accion,
@@ -252,5 +275,5 @@ function registrarBitacora_(m) {
     'Detalle': typeof m.detalle === 'string' ? m.detalle : JSON.stringify(m.detalle || {}),
     'PUESTO': m.puesto || '',
     'PERSONA': m.persona || ''
-  }]);
+  }; }));
 }

@@ -15,7 +15,7 @@
 
   <section id="s-puestos">
     <div class="fila" style="margin-bottom:12px;justify-content:space-between">
-      <p class="suave">Cada puesto tiene un área. La persona puede cambiar con un relevo y el avance se conserva.</p>
+      <p class="suave">Cada puesto cubre una o varias áreas. La persona puede cambiar con un relevo y el avance se conserva.</p>
       <button type="button" class="principal" id="btn-crear-puesto">Crear puesto</button>
     </div>
     <div class="tabla"><table><thead><tr><th>Puesto</th><th>Áreas</th><th>Persona actual</th><th>Avance</th><th>Cierre</th><th>Acciones</th></tr></thead><tbody id="t-puestos"></tbody></table></div>
@@ -49,8 +49,8 @@
         <p class="ayuda">Se usa la primera pestaña; la primera fila debe tener los encabezados. La columna del número de inventario es obligatoria.</p></div>
       <p style="font-weight:600">Si el número ya existe</p>
       <label class="opcion"><input type="radio" name="modo" value="omitir" checked>Dejarlo como está</label>
-      <label class="opcion"><input type="radio" name="modo" value="actualizar">Actualizar sus datos</label>
-      <p class="ayuda" style="margin-bottom:14px">Las celdas vacías del archivo nunca borran datos.</p>
+      <label class="opcion"><input type="radio" name="modo" value="actualizar">Actualizar sus datos de patrimonio</label>
+      <p class="ayuda" style="margin-bottom:14px">Las celdas vacías del archivo nunca borran datos, y lo levantado en campo no se cambia.</p>
       <button class="principal" id="btn-cargar">Revisar archivo</button>
     </form>
   </section>
@@ -68,6 +68,6 @@
   <div id="aviso" role="status" hidden></div>
 
   <?!= include_('Comun'); ?>
-  <?!= include_('AdminJs'); ?>
+  <?!= include_('PanelJs'); ?>
 </body>
 </html>

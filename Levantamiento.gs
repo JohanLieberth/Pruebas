@@ -100,24 +100,26 @@ function reportarHallazgo_(sesion, datos) {
 
   return conBloqueo_(function () {
     confirmarSesion_(sesion);
-    var bienes = leerBienes_();
-    if (d.tipo === 'OTRA_AREA') {
-      var bien = buscarEn_(bienes, h.noInv);
-      if (enSuArea_(sesion, bien)) throw new Error('Este bien es de su área. Regístrelo en su lista.');
-      h.noInv = bien.noInv; h.descripcion = bien.descripcion; h.serie = bien.serie;
-    } else {
-      if (!h.descripcion) throw new Error('Escriba la descripción del bien.');
-      if (h.noInv && bienes.some(function (b) { return normalizar_(b.noInv) === normalizar_(h.noInv); })) {
-        throw new Error('El No. INV. ' + h.noInv + ' ya está registrado. Búsquelo por su número.');
+    return unaVez_(sesion, d.opId, function () {
+      var bienes = leerBienes_();
+      if (d.tipo === 'OTRA_AREA') {
+        var bien = buscarEn_(bienes, h.noInv);
+        if (enSuArea_(sesion, bien)) throw new Error('Este bien es de su área. Regístrelo en su lista.');
+        h.noInv = bien.noInv; h.descripcion = bien.descripcion; h.serie = bien.serie;
+      } else {
+        if (!h.descripcion) throw new Error('Escriba la descripción del bien.');
+        if (h.noInv && coincidencias_(bienes, h.noInv).length) {
+          throw new Error('El No. INV. ' + h.noInv + ' ya está registrado. Búsquelo por su número.');
+        }
       }
-    }
-    var id = 'H-' + aleatorio_().slice(0, 8).toUpperCase();
-    if (foto) archivo = guardarArchivoFoto_(foto, id);
-    agregarFilas_(HOJA_HALLAZGOS, [{
-      ID: id, FECHA: new Date(), PUESTO: sesion.usuario, PERSONA: sesion.persona, TIPO: d.tipo, NO_INV: h.noInv,
-      DESCRIPCION: h.descripcion, SERIE: h.serie, UBICACION: h.ubicacion, FOTO_ID: archivo ? archivo.getId() : '', ESTATUS: 'PENDIENTE'
-    }]);
-    registrarBitacora_({ accion: 'HALLAZGO', noInv: h.noInv, puesto: sesion.usuario, persona: sesion.persona, detalle: { id: id, tipo: d.tipo } });
-    return { id: id };
+      var id = 'H-' + aleatorio_().slice(0, 8).toUpperCase();
+      if (foto) archivo = guardarArchivoFoto_(foto, id);
+      agregarFilas_(HOJA_HALLAZGOS, [{
+        ID: id, FECHA: new Date(), PUESTO: sesion.usuario, PERSONA: sesion.persona, TIPO: d.tipo, NO_INV: h.noInv,
+        DESCRIPCION: h.descripcion, SERIE: h.serie, UBICACION: h.ubicacion, FOTO_ID: archivo ? archivo.getId() : '', ESTATUS: 'PENDIENTE'
+      }]);
+      registrarBitacora_({ accion: 'HALLAZGO', noInv: h.noInv, puesto: sesion.usuario, persona: sesion.persona, detalle: { id: id, tipo: d.tipo } });
+      return { id: id };
+    });
   });
 }

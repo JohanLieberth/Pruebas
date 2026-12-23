@@ -114,30 +114,39 @@ function entrar_(usuario, pin, persona) {
   if (nombre.length < 3 || nombre.length > 80) throw new Error('Escriba su nombre completo.');
   if (!u) throw new Error(ERROR_ACCESO);
 
-  return conBloqueo_(function () {
-    var cache = CacheService.getScriptCache();
-    var clave = 'INTENTOS_' + u;
-    var intentos = parseInt(cache.get(clave) || '0', 10);
-    if (intentos >= MAX_INTENTOS) throw new Error('Demasiados intentos. Espere 15 minutos o pida un relevo al administrador.');
-
-    var puesto = buscarPuesto_(u);
-    var pinLimpio = String(pin === null || pin === undefined ? '' : pin).trim().toUpperCase().slice(0, 40);
-    if (!puesto || !puesto.activo || !pinCorrecto_(pinLimpio, puesto.hash)) {
-      cache.put(clave, String(intentos + 1), SEGUNDOS_BLOQUEO);
-      throw new Error(ERROR_ACCESO);
+  // Los intentos fallidos se resuelven sin tomar el bloqueo general, para que
+  // nadie desde fuera pueda frenar los guardados del personal.
+  var cache = CacheService.getScriptCache();
+  var clave = 'INTENTOS_' + u;
+  var intentos = parseInt(cache.get(clave) || '0', 10);
+  if (intentos >= MAX_INTENTOS) throw new Error('Demasiados intentos. Espere 15 minutos o pida un relevo al administrador.');
+  var puesto = buscarPuesto_(u);
+  var pinLimpio = String(pin === null || pin === undefined ? '' : pin).trim().toUpperCase().slice(0, 40);
+  if (!puesto || !puesto.activo || !pinCorrecto_(pinLimpio, puesto.hash)) {
+    cache.put(clave, String(intentos + 1), SEGUNDOS_BLOQUEO);
+    if (intentos + 1 === MAX_INTENTOS && puesto) {
+      conBloqueo_(function () { registrarBitacora_({ accion: 'ACCESO_BLOQUEADO', puesto: u, detalle: { intentos: MAX_INTENTOS } }); });
     }
-    if (vencido_(puesto)) throw new Error('El PIN venció. Pida al administrador que amplíe la fecha del puesto.');
-    cache.remove(clave);
+    throw new Error(ERROR_ACCESO);
+  }
+  if (vencido_(puesto)) throw new Error('El PIN venció. Pida al administrador que amplíe la fecha del puesto.');
 
+  return conBloqueo_(function () {
+    // Pudo haber un relevo mientras se comprobaba el PIN.
+    var vigente = buscarPuesto_(u);
+    if (!vigente || !vigente.activo || vigente.hash !== puesto.hash) throw new Error(ERROR_ACCESO);
+    cache.remove(clave);
     var secreto = aleatorio_();
     PropertiesService.getScriptProperties().setProperty('SES_' + u, JSON.stringify({
       hash: sha256_(secreto), persona: nombre, inicio: Date.now()
     }));
-    if (puesto.persona !== nombre) escribirEnFila_(HOJA_PUESTOS, puesto.fila, { PERSONA_ACTUAL: nombre });
+    if (vigente.persona !== nombre) escribirEnFila_(HOJA_PUESTOS, vigente.fila, { PERSONA_ACTUAL: nombre });
     registrarBitacora_({ accion: 'ENTRADA', puesto: u, persona: nombre });
-    return { token: u + '.' + secreto, usuario: u, persona: nombre, areas: puesto.areas };
+    return { token: u + '.' + secreto, usuario: u, persona: nombre, areas: vigente.areas };
   });
 }
+
+// --- Validación de sesión ---
 
 function sesionInvalida_() {
   return new Error('SESION_INVALIDA: Su sesión terminó. Vuelva a entrar con su puesto y PIN.');
