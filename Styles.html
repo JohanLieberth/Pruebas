@@ -1,23 +1,27 @@
 <style>
+/* Colores tomados de merida.gob.mx. Sobre el verde va texto azul marino: el
+   blanco que usa el portal no contrasta lo suficiente para leerse bajo el sol. */
 :root {
-  --primario: #1C256A; --primario-osc: #121847; --primario-claro: #E9EBF6; --exito: #1F6B3A; --ambar: #8A5200; --rojo: #A32020;
-  --tinta: #1D2030; --suave: #575C70; --linea: #D5D8E3; --fondo: #F4F5FA; --blanco: #FFFFFF;
+  --primario: #002C72; --primario-claro: #F4F9F0;
+  --verde: #74BA47; --verde-franja: #6BAC42; --verde-suave: #C9E4B7; --ambar: #FFB400;
+  --exito: #1F6B3A; --rojo: #A32020;
+  --tinta: #1D2433; --suave: #535B6E; --linea: #D3D8E3; --fondo: #F1F1F5; --blanco: #FFFFFF;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.45 'Segoe UI', Roboto, Arial, sans-serif; }
-h1, h2, h3 { line-height: 1.2; margin: 0; }
+h1, h2, h3 { line-height: 1.2; margin: 0; color: var(--primario); }
 h1 { font-size: 1.35rem; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
 p { margin: 0; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid #6F7CCB; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #3F6FC4; outline-offset: 2px; }
 .suave { color: var(--suave); }
 .chico { font-size: .875rem; }
 
 button, .boton { font: inherit; font-weight: 600; min-height: 44px; padding: 9px 16px; border-radius: 6px; border: 1px solid var(--linea); background: var(--blanco); color: var(--tinta); cursor: pointer; }
 button:hover { border-color: var(--primario); }
 button:disabled { opacity: .55; cursor: default; }
-button.principal { background: var(--primario); border-color: var(--primario); color: #fff; }
-button.principal:hover { background: var(--primario-osc); }
+button.principal { background: var(--verde); border-color: var(--verde-franja); color: var(--primario); }
+button.principal:hover { background: var(--verde-franja); border-color: var(--primario); }
 button.peligro { color: var(--rojo); border-color: var(--rojo); }
 button.enlace { border: 0; background: none; color: var(--primario); text-decoration: underline; padding: 6px 4px; }
 
@@ -29,25 +33,25 @@ input[type=checkbox], input[type=radio] { width: 20px; min-height: 20px; height:
 .ayuda { font-size: .85rem; color: var(--suave); margin-top: 4px; }
 .fila { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
 .rejilla { display: grid; gap: 0 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.pin { font: 700 1.7rem/1.2 Consolas, 'Courier New', monospace; letter-spacing: .12em; padding: 12px; background: var(--primario-claro); border-radius: 6px; text-align: center; user-select: all; }
+.pin { font: 700 1.7rem/1.2 Consolas, 'Courier New', monospace; letter-spacing: .12em; padding: 12px; color: var(--primario); background: var(--verde-suave); border-radius: 6px; text-align: center; user-select: all; }
 
-.barra { background: var(--primario); color: #fff; position: sticky; top: 0; z-index: 5; }
+.barra { background: var(--primario); color: #fff; border-bottom: 6px solid var(--verde-franja); position: sticky; top: 0; z-index: 5; }
 .barra-int { max-width: 760px; margin: auto; padding: 9px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .barra button { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
 .barra strong { display: block; }
 .barra span { font-size: .875rem; overflow-wrap: anywhere; }
 .hoja { max-width: 760px; margin: auto; padding: 18px 16px 48px; }
 .panel { background: var(--blanco); border: 1px solid var(--linea); border-radius: 8px; padding: 17px; margin-bottom: 15px; }
-.acceso { max-width: 410px; margin: 7vh auto 0; }
+.acceso { max-width: 410px; margin: 7vh auto 0; border-top: 6px solid var(--verde-franja); }
 
 .medidor { height: 9px; background: #DCDFEB; border-radius: 5px; overflow: hidden; margin-top: 9px; }
-.medidor i { display: block; height: 100%; background: var(--primario); }
+.medidor i { display: block; height: 100%; background: var(--verde); }
 .avance { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .avance b { font-size: 1.25rem; white-space: nowrap; }
 
 .pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--linea); margin-bottom: 11px; overflow-x: auto; }
 .pestanas button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--suave); white-space: nowrap; }
-.pestanas button[aria-selected=true] { color: var(--primario); border-color: var(--primario); }
+.pestanas button[aria-selected=true] { color: var(--primario); border-color: var(--verde); }
 
 .lista { list-style: none; padding: 0; margin: 0; }
 .lista li { border-bottom: 1px solid var(--linea); }
@@ -71,11 +75,11 @@ dl.datos dt { color: var(--suave); } dl.datos dd { margin: 0; overflow-wrap: any
 
 .tabla { overflow: auto; border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-th { text-align: left; background: #E9EBF6; position: sticky; top: 0; white-space: nowrap; }
+th { text-align: left; color: var(--primario); background: #E4F1DA; position: sticky; top: 0; white-space: nowrap; }
 th, td { padding: 9px 11px; border-bottom: 1px solid var(--linea); vertical-align: middle; }
 td button { min-height: 34px; padding: 4px 11px; font-size: .875rem; }
 dialog { border: 0; border-radius: 10px; padding: 20px; width: min(720px, 94vw); max-height: 92vh; overflow: auto; color: inherit; }
-dialog::backdrop { background: rgba(18,24,71,.5); }
+dialog::backdrop { background: rgba(0,44,114,.45); }
 .admin { padding: 14px 18px 30px; }
 .admin input, .admin select { min-height: 38px; padding: 6px 10px; }
 </style>
