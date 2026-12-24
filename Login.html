@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <base target="_top">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
   <style>
     body {
       background-color: #f4f7f6;
@@ -38,56 +38,53 @@
     <form id="loginForm" onsubmit="handleLogin(event)">
       <div class="mb-3">
         <label for="email" class="form-label">Email</label>
-        <input type="email" class="form-control" id="email" required placeholder="ejemplo@gestion-contratos.com">
+        <input type="email" class="form-control" id="email" autocomplete="username" required placeholder="ejemplo@gestion-contratos.com">
       </div>
       <div class="mb-4">
         <label for="password" class="form-label">Contraseña</label>
-        <input type="password" class="form-control" id="password" required placeholder="********">
+        <input type="password" class="form-control" id="password" autocomplete="current-password" required placeholder="********">
       </div>
       <div id="errorMessage" class="alert alert-danger d-none" role="alert"></div>
-      <button type="submit" class="btn btn-primary w-100 py-2">Iniciar Sesión</button>
+      <button type="submit" id="btnEntrar" class="btn btn-primary w-100 py-2">Iniciar Sesión</button>
     </form>
   </div>
 
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
   <script>
-    const WEB_APP_URL = "<?= webAppUrl ?>";
-
-    function handleLogin(event) {
+    async function handleLogin(event) {
       event.preventDefault();
-      const email = document.getElementById('email').value;
-      const password = document.getElementById('password').value;
       const errorDiv = document.getElementById('errorMessage');
+      const boton = document.getElementById('btnEntrar');
+      const mostrar = msg => { errorDiv.innerText = msg; errorDiv.classList.remove('d-none'); };
       errorDiv.classList.add('d-none');
-
-      google.script.run
-        .withFailureHandler(err => {
-          errorDiv.innerText = "Error de red o del servidor: " + err;
-          errorDiv.classList.remove('d-none');
-        })
-        .withSuccessHandler(res => {
-          if (res.success) {
-            // Guardar en sessionStorage para control de acceso en cliente
-            sessionStorage.setItem('userEmail', res.user.email);
-            sessionStorage.setItem('userNombre', res.user.nombre);
-            sessionStorage.setItem('userRol', res.user.rol);
-
-            // Redirigir al dashboard principal de la app
-            const sep = WEB_APP_URL.indexOf('?') !== -1 ? '&' : '?';
-            window.top.location.href = WEB_APP_URL + sep + 'page=listaRegistros';
-          } else {
-            errorDiv.innerText = res.message || "Credenciales incorrectas.";
-            errorDiv.classList.remove('d-none');
-          }
-        })
-        .validarCredenciales(email, password);
+      boton.disabled = true;
+      boton.innerText = 'Verificando...';
+      try {
+        const res = await entrar(document.getElementById('email').value, document.getElementById('password').value);
+        if (res.success) {
+          sessionStorage.setItem('token', res.token);
+          sessionStorage.setItem('userNombre', res.user.nombre);
+          sessionStorage.setItem('userRol', res.user.rol);
+          App.aviso('Bienvenido.', 'listaRegistros', 'Entrar');
+          return;
+        }
+        mostrar(res.message);
+      } catch (err) {
+        mostrar('No se pudo iniciar sesión. ' + ((err && err.message) || err));
+      }
+      boton.disabled = false;
+      boton.innerText = 'Iniciar Sesión';
     }
 
-    // Si ya está logueado, redirigir automáticamente
+    // Única llamada que no lleva token
+    function entrar(email, password) {
+      return new Promise((ok, mal) => google.script.run
+        .withSuccessHandler(ok).withFailureHandler(mal).validarCredenciales(email, password));
+    }
+
     window.onload = function() {
-      if (sessionStorage.getItem('userEmail')) {
-        const sep = WEB_APP_URL.indexOf('?') !== -1 ? '&' : '?';
-        window.top.location.href = WEB_APP_URL + sep + 'page=listaRegistros';
-      }
+      if (App.leer('token')) App.aviso('Ya tiene una sesión abierta.', 'listaRegistros', 'Continuar');
     };
   </script>
 </body>

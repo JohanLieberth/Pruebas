@@ -1,37 +1,60 @@
-# Guía de Instalación - Sistema de Gestión de Contratos
+# Guía de instalación - Sistema de Gestión de Contratos
 
-## 1. Preparación del Google Sheet
-1. Crea un nuevo Google Sheet.
-2. Abre el Editor de Script (Extensiones > Apps Script).
-3. Crea los archivos `Código.gs`, `panelContrato.html`, `gestionDocumental.html`, `dashboardKPI.html` y `Configuracion.html` con el código proporcionado.
-4. Guarda el proyecto.
+## 1. Copiar los archivos
+En el Google Sheet abra **Extensiones > Apps Script** y copie estos archivos con el mismo nombre:
 
-## 2. Configuración Inicial
-1. Recarga el Google Sheet. Verás un nuevo menú llamado **"Gestión de Contratos"**.
-2. Al abrirlo por primera vez, el sistema creará automáticamente las hojas necesarias (`CONTRATOS`, `RESUMEN_TIEMPOS`, `LOG_DOCUMENTAL`, `CONFIGURACION`).
-3. Ve a **Gestión de Contratos > Configuración**.
-4. Pega el ID de la carpeta de Google Drive donde se guardarán los documentos.
-5. Ajusta los umbrales de tiempo si es necesario.
+- `Código.gs`
+- `Comun.html`
+- `Login.html`
+- `listaRegistros.html`
+- `panelContrato.html`
+- `dashboardKPI.html`
+- `Bitacora.html`
+- `Usuarios_Admin.html`
+- `Configuracion.html`
 
-## 3. Uso del Panel de Control
-1. Ingresa datos de contratos en la hoja `CONTRATOS`.
-2. Abre **Gestión de Contratos > Panel de Control**.
-3. Selecciona un contrato para ver su línea de tiempo visual y actualizar fechas o subir documentos.
+**Si actualiza una versión anterior:** haga primero una copia del Google Sheet, reemplace los archivos, agregue `Comun.html` (es nuevo) y elimine `gestionDocumental.html`. Los contratos se conservan.
 
-## 4. Regla Especial: Secretaría Municipal
-El sistema aplica automáticamente una regla diferenciada para la etapa de "Secretaría":
-- **Verde**: Hasta 5 días hábiles.
-- **Amarillo**: Hasta 9 días hábiles.
-- **Rojo**: 10 o más días hábiles.
+## 2. Preparar antes de publicar (obligatorio)
+1. Recargue el Google Sheet. Aparecerá el menú **Gestión de Contratos**.
+2. Elija **Preparar para publicar** y autorice los permisos. Esta opción:
+   - crea las hojas y columnas que falten, sin borrar datos;
+   - cifra las contraseñas que estaban en texto plano;
+   - bloquea las cuentas que usen las contraseñas de prueba;
+   - crea o restablece un Administrador y muestra su contraseña temporal una sola vez.
+3. En la hoja `DIAS_INHABILES` capture los días festivos, uno por fila en la columna FECHA.
+4. En **Archivo > Configuración** del Google Sheet confirme que la zona horaria sea la de Mérida.
 
-Para las demás etapas, la regla estándar es:
-- **Verde**: Hasta 3 días hábiles.
-- **Amarillo**: Hasta 5 días hábiles.
-- **Rojo**: 6 o más días hábiles.
+Si sus usuarios estaban en otro archivo llamado "Jurídico", copie su hoja `Usuarios_Admin` a este Google Sheet **antes** del paso 2. La app ya no busca usuarios en otros archivos de Drive.
 
-## 5. Triggers Automáticos
-Para habilitar el envío de correos automáticos cuando una etapa pase a Rojo:
-1. En el editor de Apps Script, ve a **Activadores** (icono de reloj).
-2. Añade un nuevo activador:
-   - Función: `generarReporteKPI` (o crea una específica para alertas).
-   - Evento: `De la hoja de cálculo` - `Al editar` o `Por tiempo`.
+## 3. Publicar
+1. En Apps Script elija **Implementar > Nueva implementación > Aplicación web**. Si ya tenía una, use **Administrar implementaciones > Editar > Nueva versión** para conservar el mismo enlace.
+2. **Ejecutar como:** Yo.
+3. **Quién tiene acceso:** la opción más cerrada que le funcione. Si todos tienen cuenta de su organización, elija su organización en lugar de "Cualquier persona".
+4. No comparta el Google Sheet con los usuarios de la app: quien pueda editarlo se salta los permisos.
+
+## 4. Comprobar
+1. Entre con el Administrador y cambie su contraseña temporal en **Usuarios** (tendrá que volver a entrar).
+2. Cree un contrato de prueba, edítelo y elimínelo.
+3. Entre con un Auditor y confirme que solo puede consultar.
+
+## Roles
+| Acción | Administrador | Supervisor | Auditor |
+|---|---|---|---|
+| Consultar contratos y dashboard | Sí | Sí | Sí |
+| Crear y editar contratos | Sí | Sí | No |
+| Eliminar contratos | Sí | No | No |
+| Usuarios, Bitácora y Configuración | Sí | No | No |
+
+## Regla de días hábiles
+Se cuentan de lunes a viernes, incluidos el día inicial y el final, sin los de `DIAS_INHABILES`. Una etapa iniciada y sin terminar se mide contra la fecha de hoy.
+
+- **Estándar:** verde hasta 3, amarillo hasta 5, rojo desde 6.
+- **Secretaría Municipal:** verde hasta 5, amarillo hasta 9, rojo desde 10.
+
+Los límites se cambian en la pantalla **Configuración**.
+
+## Recuperar el acceso
+- Cinco intentos fallidos bloquean la cuenta 15 minutos.
+- Si ningún Administrador puede entrar, use de nuevo **Preparar para publicar**.
+- Si hace una copia del Google Sheet, las contraseñas no funcionarán en la copia; use también esa opción.

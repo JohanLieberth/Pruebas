@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <base target="_top">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
   <style>
     body { padding: 20px; background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; }
     .table-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
-    #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); z-index: 2000; display: flex; align-items: center; justify-content: center; }
   </style>
 </head>
 <body>
@@ -21,10 +21,10 @@
       </div>
       <div>
         <button class="btn btn-success me-2" onclick="abrirModalNuevo()">+ Agregar Usuario</button>
-        <button class="btn btn-outline-secondary me-2" onclick="irAListado()">📋 Ver Listado</button>
-        <button class="btn btn-outline-info me-2" onclick="verDashboard()">📊 Dashboard</button>
-        <button class="btn btn-outline-warning me-2" onclick="verBitacora()">📜 Bitácora</button>
-        <button class="btn btn-outline-danger" onclick="logout()">Cerrar Sesión</button>
+        <button class="btn btn-outline-secondary me-2" onclick="App.ir('listaRegistros')">📋 Ver Listado</button>
+        <button class="btn btn-outline-info me-2" onclick="App.ir('dashboardKPI')">📊 Dashboard</button>
+        <button class="btn btn-outline-warning me-2" onclick="App.ir('Bitacora')">📜 Bitácora</button>
+        <button class="btn btn-outline-danger" onclick="App.salir()">Cerrar Sesión</button>
       </div>
     </div>
 
@@ -35,7 +35,7 @@
             <th>Nombre</th>
             <th>Email</th>
             <th>Rol</th>
-            <th>Contraseña</th>
+            <th>Acceso</th>
             <th>Acciones</th>
           </tr>
         </thead>
@@ -67,7 +67,8 @@
             </div>
             <div class="mb-3">
               <label for="usr_contrasena" class="form-label">Contraseña</label>
-              <input type="text" class="form-control" id="usr_contrasena" required>
+              <input type="password" class="form-control" id="usr_contrasena" minlength="10" maxlength="200" autocomplete="new-password">
+              <div id="ayudaContrasena" class="form-text"></div>
             </div>
             <div class="mb-3">
               <label for="usr_rol" class="form-label">Rol</label>
@@ -87,174 +88,107 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
   <script>
-    const WEB_APP_URL = "<?= webAppUrl ?>";
     let modalObj = null;
     let listaUsuarios = [];
+    const campo = id => document.getElementById(id);
 
-    function buildUrl(params) {
-      const sep = WEB_APP_URL.indexOf('?') !== -1 ? '&' : '?';
-      let query = '';
-      for (let key in params) {
-        query += (query ? '&' : '') + key + '=' + encodeURIComponent(params[key]);
+    async function cargarUsuarios() {
+      App.cargando(true);
+      try {
+        listaUsuarios = await App.llamar('obtenerUsuariosAdmin');
+        renderUsuarios();
+      } catch (err) {
+        App.error(err);
       }
-      return WEB_APP_URL + sep + query;
+      App.cargando(false);
     }
 
-    function irAListado() {
-      window.top.location.href = buildUrl({ page: 'listaRegistros' });
-    }
-
-    function verDashboard() {
-      window.top.location.href = buildUrl({ page: 'dashboardKPI' });
-    }
-
-    function verBitacora() {
-      window.top.location.href = buildUrl({ page: 'Bitacora' });
-    }
-
-    function logout() {
-      sessionStorage.clear();
-      window.top.location.href = buildUrl({ page: 'Login' });
-    }
-
-    function cargarUsuarios() {
-      document.getElementById('loader').style.display = 'flex';
-      const userEmail = sessionStorage.getItem('userEmail');
-
-      google.script.run
-        .withFailureHandler(err => {
-          console.error("Error al cargar usuarios:", err);
-          alert("Error: " + err);
-          document.getElementById('loader').style.display = 'none';
-        })
-        .withSuccessHandler(data => {
-          listaUsuarios = data;
-          renderUsuarios(data);
-          document.getElementById('loader').style.display = 'none';
-        })
-        .obtenerUsuariosAdmin(userEmail);
-    }
-
-    function renderUsuarios(data) {
-      const body = document.getElementById('usuariosBody');
-      if (!data || data.length === 0) {
-        body.innerHTML = '<tr><td colspan="5" class="text-center">No hay usuarios registrados</td></tr>';
-        return;
-      }
-
-      body.innerHTML = data.map(usr => `
+    function renderUsuarios() {
+      const esc = App.esc;
+      campo('usuariosBody').innerHTML = listaUsuarios.map((usr, i) => `
         <tr>
-          <td><strong>${usr.nombre}</strong></td>
-          <td>${usr.email}</td>
-          <td><span class="badge bg-secondary">${usr.rol}</span></td>
-          <td><code>${usr.contrasena}</code></td>
+          <td><strong>${esc(usr.nombre)}</strong></td>
+          <td>${esc(usr.email)}</td>
+          <td><span class="badge bg-secondary">${esc(usr.rol)}</span></td>
+          <td>${usr.activo ? 'Activo' : '<span class="text-danger">Bloqueado: asigne contraseña</span>'}</td>
           <td>
             <div class="btn-group gap-1">
-              <button class="btn btn-sm btn-outline-primary" onclick="abrirModalEditar('${usr.email}')">Editar</button>
-              <button class="btn btn-sm btn-outline-danger" onclick="eliminarUsuario('${usr.email}')">Eliminar</button>
+              <button class="btn btn-sm btn-outline-primary" data-accion="editar" data-i="${i}">Editar</button>
+              <button class="btn btn-sm btn-outline-danger" data-accion="eliminar" data-i="${i}">Eliminar</button>
             </div>
           </td>
-        </tr>
-      `).join('');
+        </tr>`).join('') || '<tr><td colspan="5" class="text-center">No hay usuarios registrados</td></tr>';
+    }
+
+    function abrirModal(usr) {
+      campo('usuarioForm').reset();
+      campo('esNuevo').value = usr ? 'false' : 'true';
+      campo('modalTitle').innerText = usr ? 'Editar Usuario' : 'Nuevo Usuario';
+      campo('usr_email').disabled = !!usr; // El correo identifica al usuario
+      campo('usr_contrasena').required = !usr;
+      campo('ayudaContrasena').innerText = 'Mínimo 10 caracteres.' + (usr ? ' Déjela vacía para conservar la actual.' : '');
+      if (usr) {
+        campo('usr_nombre').value = usr.nombre;
+        campo('usr_email').value = usr.email;
+        campo('usr_rol').value = usr.rol;
+      }
+      modalObj.show();
     }
 
     function abrirModalNuevo() {
-      document.getElementById('esNuevo').value = "true";
-      document.getElementById('modalTitle').innerText = "Nuevo Usuario";
-      document.getElementById('usr_email').disabled = false;
-      document.getElementById('usuarioForm').reset();
-      modalObj.show();
+      abrirModal(null);
     }
 
-    function abrirModalEditar(email) {
-      const usr = listaUsuarios.find(u => u.email === email);
-      if (!usr) return;
-
-      document.getElementById('esNuevo').value = "false";
-      document.getElementById('modalTitle').innerText = "Editar Usuario";
-      document.getElementById('usr_nombre').value = usr.nombre;
-      document.getElementById('usr_email').value = usr.email;
-      document.getElementById('usr_email').disabled = true; // Email es llave única
-      document.getElementById('usr_contrasena').value = usr.contrasena;
-      document.getElementById('usr_rol').value = usr.rol;
-      modalObj.show();
-    }
-
-    function guardarUsuario(event) {
+    async function guardarUsuario(event) {
       event.preventDefault();
-
-      const userEmail = sessionStorage.getItem('userEmail');
       const datos = {
-        esNuevo: document.getElementById('esNuevo').value === "true",
-        nombre: document.getElementById('usr_nombre').value.trim(),
-        email: document.getElementById('usr_email').value.trim(),
-        contrasena: document.getElementById('usr_contrasena').value.trim(),
-        rol: document.getElementById('usr_rol').value
+        esNuevo: campo('esNuevo').value === 'true',
+        nombre: campo('usr_nombre').value.trim(),
+        email: campo('usr_email').value.trim(),
+        contrasena: campo('usr_contrasena').value,
+        rol: campo('usr_rol').value
       };
-
-      if (!datos.nombre || !datos.email || !datos.contrasena || !datos.rol) {
-        alert("Todos los campos son obligatorios.");
-        return;
+      App.cargando(true);
+      try {
+        const res = await App.llamar('guardarUsuarioAdmin', datos);
+        alert(res.message);
+        if (res.success) {
+          modalObj.hide();
+          await cargarUsuarios();
+        }
+      } catch (err) {
+        App.error(err);
       }
-
-      document.getElementById('loader').style.display = 'flex';
-      modalObj.hide();
-
-      google.script.run
-        .withFailureHandler(err => {
-          alert("Error al guardar: " + err);
-          document.getElementById('loader').style.display = 'none';
-        })
-        .withSuccessHandler(res => {
-          alert(res.message);
-          cargarUsuarios();
-        })
-        .guardarUsuarioAdmin(datos, userEmail);
+      App.cargando(false);
     }
 
-    function eliminarUsuario(email) {
-      const userEmail = sessionStorage.getItem('userEmail');
-      if (email.toLowerCase() === userEmail.toLowerCase()) {
-        alert("No puede eliminar su propia cuenta de administrador.");
-        return;
+    async function eliminarUsuario(usr) {
+      if (!confirm(`¿Está seguro de que desea eliminar al usuario '${usr.email}'?`)) return;
+      App.cargando(true);
+      try {
+        alert((await App.llamar('eliminarUsuarioAdmin', usr.email)).message);
+        await cargarUsuarios();
+      } catch (err) {
+        App.error(err);
       }
-
-      if (confirm(`¿Está seguro de que desea eliminar al usuario '${email}'?`)) {
-        document.getElementById('loader').style.display = 'flex';
-        google.script.run
-          .withFailureHandler(err => {
-            alert("Error al eliminar: " + err);
-            document.getElementById('loader').style.display = 'none';
-          })
-          .withSuccessHandler(res => {
-            alert(res.message);
-            cargarUsuarios();
-          })
-          .eliminarUsuarioAdmin(email, userEmail);
-      }
+      App.cargando(false);
     }
+
+    campo('usuariosBody').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-accion]');
+      if (!boton) return;
+      const usr = listaUsuarios[Number(boton.dataset.i)];
+      if (boton.dataset.accion === 'editar') abrirModal(usr);
+      else eliminarUsuario(usr);
+    });
 
     window.onload = function() {
-      // Verificar sesión
-      const userEmail = sessionStorage.getItem('userEmail');
-      const userNombre = sessionStorage.getItem('userNombre');
-      const userRol = sessionStorage.getItem('userRol');
-
-      if (!userEmail) {
-        window.top.location.href = buildUrl({ page: 'Login' });
-        return;
-      }
-
-      if (userRol !== 'Administrador') {
-        alert("Acceso denegado: Se requiere rol de Administrador para gestionar usuarios.");
-        window.top.location.href = buildUrl({ page: 'listaRegistros' });
-        return;
-      }
-
-      document.getElementById('userWelcome').innerText = `${userNombre} (${userRol})`;
-      modalObj = new bootstrap.Modal(document.getElementById('usuarioModal'));
+      if (!App.iniciar(['Administrador'])) return;
+      modalObj = new bootstrap.Modal(campo('usuarioModal'));
       cargarUsuarios();
     };
   </script>
