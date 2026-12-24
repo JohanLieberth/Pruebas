@@ -23,7 +23,7 @@
   h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
   h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
   h3 { font-size: 0.95rem; font-weight: 600; margin: 0; }
-  .contenido { max-width: 1200px; margin: 0 auto; padding: 28px 24px 48px; }
+  .contenido { max-width: 1320px; margin: 0 auto; padding: 28px 24px 48px; }
   .encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 20px; }
   .bloque { background: var(--papel); border: 1px solid var(--linea); border-radius: 6px; padding: 24px; }
   .bloque + .bloque { margin-top: 20px; }
@@ -34,7 +34,7 @@
   /* Barra de navegación, igual en todas las páginas */
   #barra:empty { display: none; }
   #barra { background: var(--azul-oscuro); color: #fff; }
-  .barra-interior { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+  .barra-interior { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
   .barra-marca { font-weight: 700; padding: 14px 0; }
   .barra-enlaces { display: flex; flex-wrap: wrap; flex: 1; gap: 0 4px; }
   .barra-enlaces a { color: #d5e6ed; text-decoration: none; padding: 14px 12px 11px; border-bottom: 3px solid transparent; }
@@ -58,7 +58,9 @@
   a { color: var(--azul); }
 
   /* Tablas; en el teléfono cada fila se lee como una ficha */
-  .tabla { width: 100%; border-collapse: collapse; }
+  /* Ancho fijo: un texto largo se parte en renglones y nunca ensancha la tabla */
+  .tabla { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .tabla .col-acciones { width: 10rem; }
   .tabla th { text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--tinta-suave); padding: 0 12px 10px; border-bottom: 1px solid var(--linea); }
   .tabla td { padding: 14px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; overflow-wrap: break-word; }
   .tabla tbody tr:last-child td { border-bottom: 0; }
@@ -66,7 +68,7 @@
   .tabla .menor { display: block; font-size: 0.875rem; color: var(--tinta-suave); }
   .tabla .acciones { white-space: nowrap; text-align: right; }
 
-  .etiqueta { display: inline-block; white-space: nowrap; font-size: 0.875rem; font-weight: 600; padding: 2px 10px; border-radius: 4px; background: var(--azul-claro); color: var(--azul-oscuro); }
+  .etiqueta { display: inline-block; font-size: 0.875rem; font-weight: 600; padding: 2px 10px; border-radius: 4px; background: var(--azul-claro); color: var(--azul-oscuro); }
   .etiqueta.neutra { background: #e9eef0; color: #3d4e59; }
   .etiqueta.quitar { background: #f9e4e4; color: #8f2424; }
 
@@ -85,7 +87,7 @@
     .barra-usuario #userWelcome { display: none; }
   }
 
-  @media (max-width: 960px) {
+  @media (max-width: 1200px) {
     .tabla thead { display: none; }
     .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; }
     .tabla tr { padding: 14px 0; border-bottom: 1px solid var(--linea); }

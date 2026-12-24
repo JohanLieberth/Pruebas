@@ -26,7 +26,7 @@
       </div>
       <table class="tabla">
         <thead>
-          <tr><th>Contrato</th><th>Dependencia</th><th>Proveedor</th><th>Estado</th><th>Documentos</th><th>Última edición</th><th></th></tr>
+          <tr><th style="width: 19%">Contrato</th><th>Dependencia</th><th>Proveedor</th><th style="width: 11.75rem">Estado</th><th style="width: 7.5rem">Documentos</th><th>Última edición</th><th class="col-acciones"></th></tr>
         </thead>
         <tbody id="listaBody"><tr><td colspan="7">Cargando contratos...</td></tr></tbody>
       </table>
@@ -63,6 +63,12 @@
       renderLista(hallados.filter(c => cumpleEstado(c, estadoElegido)));
     }
 
+    // "Nombre (correo)" se muestra en dos renglones
+    function editor(texto) {
+      const partes = String(texto || '-').match(/^(.*?)(?:\s*\(([^()]*)\))?$/s);
+      return App.esc(partes[1]) + (partes[2] ? ` <span class="menor">${App.esc(partes[2])}</span>` : '');
+    }
+
     function renderLista(data) {
       const body = document.getElementById('listaBody');
       if (data.length === 0) {
@@ -85,7 +91,7 @@
             <td data-t="Proveedor">${esc(c.proveedor || '-')}</td>
             <td data-t="Estado"><span class="etiqueta ${c.esFinalizado ? 'neutra' : ''}">${esc(c.estatus)}</span></td>
             <td>${enlaces}</td>
-            <td data-t="Última edición">${esc(c.creadoEditadoPor || '-')}</td>
+            <td data-t="Última edición">${editor(c.creadoEditadoPor)}</td>
             <td class="acciones">
               <button class="btn btn-sm btn-secundario" data-accion="editar" data-id="${esc(c.consecutivo)}">${verTexto}</button>
               ${esAdmin ? `<button class="btn btn-sm btn-quitar" data-accion="eliminar" data-id="${esc(c.consecutivo)}">Eliminar</button>` : ''}
