@@ -1,65 +1,52 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
   <meta charset="UTF-8">
   <base target="_top">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-  <style>
-    body { padding: 20px; }
-    .config-section { margin-bottom: 25px; padding: 15px; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-  </style>
+  <?!= estilos ?>
 </head>
-<body>
-  <div class="container">
-    <div class="d-flex justify-content-between align-items-center">
-      <h4 class="mb-0">Configuración del Sistema</h4>
-      <button class="btn btn-outline-secondary" onclick="App.ir('listaRegistros')">📋 Ver Listado</button>
-    </div>
-    <hr>
-
-    <div id="loading" class="text-center p-3">
-      <div class="spinner-border text-primary" role="status"></div>
-      <p>Cargando configuración...</p>
-    </div>
-
+<body data-pagina="Configuracion">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido" style="max-width: 760px">
+    <div class="encabezado"><h1>Configuración</h1></div>
     <div id="content" class="d-none">
-    <div class="config-section">
-      <h5>Parámetros de Tiempo (Días Hábiles)</h5>
-      <div class="row g-3">
-        <div class="col-md-6">
-          <label class="form-label">Estándar - Límite Verde</label>
-          <input type="number" min="1" max="365" step="1" id="estandarVerde" class="form-control" value="3">
+      <section class="bloque">
+        <h2>Límites del semáforo</h2>
+        <p class="suave mt-1">En días hábiles. Después del límite ámbar, la etapa pasa a rojo.</p>
+        <h3 class="mt-4 mb-2">Etapas estándar</h3>
+        <div class="row g-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="estandarVerde">Verde hasta</label>
+          <input type="number" min="1" max="365" step="1" id="estandarVerde" class="form-control">
         </div>
-        <div class="col-md-6">
-          <label class="form-label">Estándar - Límite Amarillo</label>
-          <input type="number" min="1" max="365" step="1" id="estandarAmarillo" class="form-control" value="5">
+        <div class="col-sm-6">
+          <label class="form-label" for="estandarAmarillo">Ámbar hasta</label>
+          <input type="number" min="1" max="365" step="1" id="estandarAmarillo" class="form-control">
         </div>
-        <div class="col-md-6">
-          <label class="form-label">Secretaría - Límite Verde</label>
-          <input type="number" min="1" max="365" step="1" id="secretariaVerde" class="form-control" value="5">
         </div>
-        <div class="col-md-6">
-          <label class="form-label">Secretaría - Límite Amarillo</label>
-          <input type="number" min="1" max="365" step="1" id="secretariaAmarillo" class="form-control" value="9">
+        <h3 class="mt-4 mb-2">Secretaría Municipal</h3>
+        <div class="row g-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="secretariaVerde">Verde hasta</label>
+          <input type="number" min="1" max="365" step="1" id="secretariaVerde" class="form-control">
         </div>
-      </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="secretariaAmarillo">Ámbar hasta</label>
+          <input type="number" min="1" max="365" step="1" id="secretariaAmarillo" class="form-control">
+        </div>
+        </div>
+        <p class="suave mt-4 mb-0">Los días festivos se capturan en la hoja <strong>DIAS_INHABILES</strong> del archivo de Google Sheets.</p>
+      </section>
+      <section class="bloque">
+        <h2 class="mb-3">Documentos en Google Drive</h2>
+        <label class="form-label" for="folderId">ID de la carpeta raíz</label>
+        <input type="text" id="folderId" class="form-control">
+      </section>
+      <button id="btnGuardar" class="btn btn-primary mt-4" onclick="guardarConfig()">Guardar configuración</button>
     </div>
-
-    <p class="text-muted">Los días festivos se capturan en la hoja <strong>DIAS_INHABILES</strong> del archivo de Google Sheets.</p>
-
-    <div class="config-section">
-      <h5>Google Drive</h5>
-      <div class="mb-3">
-        <label class="form-label">ID Carpeta Raíz para Documentos</label>
-        <input type="text" id="folderId" class="form-control" placeholder="ID de la carpeta en Drive">
-      </div>
-    </div>
-
-    <div class="mt-4 mb-5">
-      <button id="btnGuardar" class="btn btn-primary w-100" onclick="guardarConfig()">Guardar Configuración</button>
-    </div>
-    </div>
-  </div>
+  </main>
 
   <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
   <?!= comun ?>
@@ -72,7 +59,7 @@
       CAMPOS.forEach(c => { config[c] = document.getElementById(c).value; });
       boton.disabled = true;
       try {
-        alert((await App.llamar('guardarConfiguracionServer', config)).message);
+        App.mensaje((await App.llamar('guardarConfiguracionServer', config)).message);
       } catch (err) {
         App.error(err);
       }
@@ -84,11 +71,11 @@
       try {
         const config = await App.llamar('obtenerConfiguracionFull');
         CAMPOS.forEach(c => { document.getElementById(c).value = config[c]; });
-        document.getElementById('loading').classList.add('d-none');
         document.getElementById('content').classList.remove('d-none');
       } catch (err) {
         App.error(err);
       }
+      App.cargando(false);
     };
   </script>
 </body>

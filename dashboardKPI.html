@@ -1,129 +1,65 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
   <meta charset="UTF-8">
   <base target="_top">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js" integrity="sha384-4W8gMhOYqk0FPg9sAMkb3g/P2fXtzbUyDUUgMlA1EEig8z/U/13EYUjErc1H382b" crossorigin="anonymous"></script>
+  <?!= estilos ?>
   <style>
-    body { background-color: #f0f2f5; padding: 20px; }
-    .kpi-card { border-radius: 10px; border: none; box-shadow: 0 2px 10px rgba(0,0,0,0.08); transition: all 0.3s; }
-    .kpi-card:hover { transform: translateY(-5px); }
-    .kpi-value { font-size: 2.5rem; font-weight: bold; }
-    .chart-container {
-      background: white;
-      padding: 20px;
-      border-radius: 10px;
-      margin-bottom: 20px;
-      height: 400px;
-      position: relative;
-      overflow: hidden;
-    }
-    .chart-area { position: relative; height: 330px; }
-    #loader-global { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); z-index: 2000; display: flex; align-items: center; justify-content: center; }
-    .hidden { display: none !important; }
-    .no-data-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.8); color: #666; font-style: italic; z-index: 5; }
-    canvas { max-width: 100% !important; max-height: 100% !important; }
+    .reparto { display: flex; gap: 2px; height: 16px; background: #e4ebee; border-radius: 3px; overflow: hidden; }
+    .reparto-alto { height: 36px; }
+    .reparto > div { min-width: 4px; }
+    .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; margin-top: 20px; }
+    .cifras > div > span { display: block; }
+    .cifras .kpi-value { font-size: 2.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .muestra { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 8px; }
+    .pareja { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; margin-top: 20px; }
+    .pareja .bloque { margin: 0; }
   </style>
 </head>
-<body>
-  <div id="loader-global" class="hidden"><div class="spinner-border text-primary"></div></div>
-  <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center bg-white p-3 mb-4 rounded shadow-sm">
-      <div class="d-flex align-items-center">
-        <h3 class="mb-0 me-3">Dashboard de Gestión de Contratos</h3>
-        <span id="userWelcome" class="badge bg-secondary"></span>
-      </div>
-      <div class="d-flex gap-2 align-items-center">
-        <button class="btn btn-outline-secondary" onclick="App.ir('listaRegistros')">📋 Ver Listado</button>
-        <select id="filtroDependencia" class="form-select w-auto" onchange="actualizarDashboard()">
-          <option value="">Todas las Dependencias</option>
+<body data-pagina="dashboardKPI">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido">
+    <div class="encabezado">
+      <h1>Indicadores</h1>
+      <div class="d-flex flex-wrap gap-2">
+        <select id="filtroDependencia" class="form-select w-auto mw-100" aria-label="Dependencia" onchange="actualizarDashboard()">
+          <option value="">Todas las dependencias</option>
         </select>
-        <button class="btn btn-primary" onclick="actualizarDashboard()">🔄 Actualizar</button>
-        <button id="btnBitacora" class="btn btn-outline-warning d-none solo-admin" onclick="App.ir('Bitacora')">📜 Bitácora</button>
-        <button id="btnAdminUsuarios" class="btn btn-outline-dark d-none solo-admin" onclick="App.ir('Usuarios_Admin')">👥 Usuarios</button>
-        <button class="btn btn-outline-danger" onclick="App.salir()">Cerrar Sesión</button>
+        <button class="btn btn-secundario" onclick="actualizarDashboard()">Actualizar</button>
       </div>
     </div>
 
-    <div class="row mb-4">
-      <div class="col-md-3">
-        <div class="card kpi-card bg-success text-white">
-          <div class="card-body text-center">
-            <h6>Etapas en Tiempo Óptimo</h6>
-            <div id="kpiVerde" class="kpi-value">0</div>
-          </div>
-        </div>
+    <section class="bloque">
+      <h2>Tiempo de las etapas</h2>
+      <p id="notaEtapas" class="suave mt-1 mb-3"></p>
+      <div id="barraEtapas" class="reparto reparto-alto"></div>
+      <div class="cifras">
+        <div><span class="kpi-value" id="kpiVerde">-</span><span><i class="muestra" style="background:var(--verde)"></i>En tiempo</span></div>
+        <div><span class="kpi-value" id="kpiAmarillo">-</span><span><i class="muestra" style="background:var(--ambar)"></i>Próximas a vencer</span></div>
+        <div><span class="kpi-value" id="kpiRojo">-</span><span><i class="muestra" style="background:var(--rojo)"></i>Excedidas</span><span id="kpiAbiertas" class="suave"></span></div>
       </div>
-      <div class="col-md-3">
-        <div class="card kpi-card bg-warning text-dark">
-          <div class="card-body text-center">
-            <h6>Etapas Próximas a Vencer</h6>
-            <div id="kpiAmarillo" class="kpi-value">0</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card kpi-card bg-danger text-white">
-          <div class="card-body text-center">
-            <h6>Etapas Excedidas</h6>
-            <div id="kpiRojo" class="kpi-value">0</div>
-            <small id="kpiAbiertas"></small>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card kpi-card bg-info text-white">
-          <div class="card-body text-center">
-            <h6>Tasa de Re-trabajo</h6>
-            <div id="kpiRetrabajo" class="kpi-value">0%</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </section>
 
-    <div class="row mb-4">
-      <div class="col-md-4">
-        <div class="card kpi-card bg-primary text-white">
-          <div class="card-body text-center">
-            <h6>TAT Promedio (Días)</h6>
-            <div id="kpiTAT" class="kpi-value">0</div>
-          </div>
+    <div class="pareja">
+      <section class="bloque">
+        <h2>Desempeño</h2>
+        <div class="cifras">
+          <div><span class="kpi-value" id="kpiTAT">-</span><span>Días hábiles en promedio, de la solicitud a la entrega (TAT)</span></div>
+          <div><span class="kpi-value" id="kpiRetrabajo">-</span><span>Contratos con observaciones (tasa de retrabajo)</span></div>
         </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card kpi-card border-start border-4 border-secondary">
-          <div class="card-body text-center">
-            <h6>Origen: Jurídico</h6>
-            <div id="kpiObsJuridico" class="kpi-value text-secondary">0</div>
-          </div>
+      </section>
+      <section class="bloque">
+        <h2>Origen de las observaciones</h2>
+        <div id="barraObs" class="reparto mt-3"></div>
+        <div class="cifras">
+          <div><span class="kpi-value" id="kpiObsJuridico">-</span><span><i class="muestra" style="background:var(--azul-oscuro)"></i>Jurídico</span></div>
+          <div><span class="kpi-value" id="kpiObsDependencia">-</span><span><i class="muestra" style="background:#6fb3cc"></i>Dependencia</span></div>
         </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card kpi-card border-start border-4 border-info">
-          <div class="card-body text-center">
-            <h6>Origen: Dependencia</h6>
-            <div id="kpiObsDependencia" class="kpi-value text-info">0</div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
-
-    <div class="row">
-      <div class="col-md-6">
-        <div class="chart-container">
-          <h6>Distribución de Estados</h6>
-          <div class="chart-area"><canvas id="chartEstados"></canvas></div>
-        </div>
-      </div>
-      <div class="col-md-6">
-        <div class="chart-container">
-          <h6>Análisis de Observaciones</h6>
-          <div class="chart-area"><canvas id="chartObs"></canvas></div>
-        </div>
-      </div>
-    </div>
-  </div>
+  </main>
 
   <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
   <?!= comun ?>
@@ -131,102 +67,52 @@
 
     async function actualizarDashboard() {
       const select = document.getElementById('filtroDependencia');
-      const loader = document.getElementById('loader-global');
-      loader.classList.remove('hidden');
+      App.cargando(true);
       try {
         const data = await App.llamar('obtenerMetricasDashboard', select.value);
         const elegida = select.value;
-        select.length = 1; // Conserva "Todas las Dependencias"
+        select.length = 1; // Conserva la opción de todas
         data.dependencias.forEach(d => select.add(new Option(d, d)));
         select.value = elegida;
         if (select.selectedIndex === -1) select.value = '';
-        renderCharts(data);
+        renderIndicadores(data);
       } catch (err) {
         document.querySelectorAll('.kpi-value').forEach(el => { el.innerText = '-'; });
         App.error(err);
       }
-      loader.classList.add('hidden');
+      App.cargando(false);
     }
 
-    let stateChart = null;
-    let obsChart = null;
+    // Barra proporcional; las cifras exactas se muestran debajo
+    function pintarReparto(id, partes) {
+      const barra = document.getElementById(id);
+      barra.innerHTML = partes.filter(p => p.valor > 0)
+        .map(p => `<div style="flex:${Number(p.valor)};background:${p.color}" title="${p.texto}: ${Number(p.valor)}"></div>`).join('');
+      barra.setAttribute('role', 'img');
+      barra.setAttribute('aria-label', partes.map(p => `${p.texto}: ${Number(p.valor)}`).join(', '));
+    }
 
-    function renderCharts(data) {
-      document.getElementById('kpiVerde').innerText = data.verdes || 0;
-      document.getElementById('kpiAmarillo').innerText = data.amarillos || 0;
-      document.getElementById('kpiRojo').innerText = data.rojos || 0;
-      document.getElementById('kpiAbiertas').innerText = `${data.abiertasVencidas} aún sin terminar`;
-      document.getElementById('kpiRetrabajo').innerText = (data.tasaRetrabajo || 0) + '%';
-      document.getElementById('kpiTAT').innerText = data.tatPromedio || 0;
-      document.getElementById('kpiObsJuridico').innerText = data.obsJuridico || 0;
-      document.getElementById('kpiObsDependencia').innerText = data.obsDependencia || 0;
-
-      const ctx = document.getElementById('chartEstados').getContext('2d');
-      if (stateChart) stateChart.destroy();
-
-      const hasStateData = (data.verdes > 0 || data.amarillos > 0 || data.rojos > 0);
-      document.getElementById('chartEstados').parentElement.querySelectorAll('.no-data-overlay').forEach(el => el.remove());
-
-      if (!hasStateData) {
-         const overlay = document.createElement('div');
-         overlay.className = 'no-data-overlay';
-         overlay.innerText = 'Sin datos de etapas completas o en proceso';
-         document.getElementById('chartEstados').parentElement.appendChild(overlay);
-      } else {
-        try {
-          stateChart = new Chart(ctx, {
-            type: 'pie',
-            data: {
-              labels: ['Óptimo', 'Próximo a Vencer', 'Excedido'],
-              datasets: [{
-                data: [data.verdes || 0, data.amarillos || 0, data.rojos || 0],
-                backgroundColor: ['#198754', '#ffc107', '#dc3545']
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              animation: { duration: 500 }
-            }
-          });
-        } catch (e) {
-          console.error("Error al crear stateChart:", e);
-        }
-      }
-
-      const ctxObs = document.getElementById('chartObs').getContext('2d');
-      if (obsChart) obsChart.destroy();
-
-      const hasObsData = (data.obsJuridico > 0 || data.obsDependencia > 0);
-      document.getElementById('chartObs').parentElement.querySelectorAll('.no-data-overlay').forEach(el => el.remove());
-
-      if (!hasObsData) {
-         const overlay = document.createElement('div');
-         overlay.className = 'no-data-overlay';
-         overlay.innerText = 'Sin observaciones registradas';
-         document.getElementById('chartObs').parentElement.appendChild(overlay);
-      } else {
-        try {
-          obsChart = new Chart(ctxObs, {
-            type: 'bar',
-            data: {
-              labels: ['Jurídico', 'Dependencia'],
-              datasets: [{
-                label: 'Total Observaciones',
-                data: [data.obsJuridico || 0, data.obsDependencia || 0],
-                backgroundColor: ['#6c757d', '#0dcaf0']
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              scales: { y: { beginAtZero: true } }
-            }
-          });
-        } catch (e) {
-          console.error("Error al crear obsChart:", e);
-        }
-      }
+    function renderIndicadores(data) {
+      const poner = (id, v) => { document.getElementById(id).innerText = v; };
+      const etapas = data.verdes + data.amarillos + data.rojos;
+      poner('notaEtapas', etapas ? `${etapas} etapas iniciadas, medidas en días hábiles.` : 'Aún no hay etapas iniciadas. Capture la fecha de inicio en un contrato para verlas aquí.');
+      poner('kpiVerde', data.verdes);
+      poner('kpiAmarillo', data.amarillos);
+      poner('kpiRojo', data.rojos);
+      poner('kpiAbiertas', data.abiertasVencidas ? `${data.abiertasVencidas} aún sin terminar` : '');
+      poner('kpiTAT', data.tatPromedio);
+      poner('kpiRetrabajo', data.tasaRetrabajo + '%');
+      poner('kpiObsJuridico', data.obsJuridico);
+      poner('kpiObsDependencia', data.obsDependencia);
+      pintarReparto('barraEtapas', [
+        { texto: 'En tiempo', valor: data.verdes, color: 'var(--verde)' },
+        { texto: 'Próximas a vencer', valor: data.amarillos, color: 'var(--ambar)' },
+        { texto: 'Excedidas', valor: data.rojos, color: 'var(--rojo)' }
+      ]);
+      pintarReparto('barraObs', [
+        { texto: 'Jurídico', valor: data.obsJuridico, color: 'var(--azul-oscuro)' },
+        { texto: 'Dependencia', valor: data.obsDependencia, color: '#6fb3cc' }
+      ]);
     }
 
     window.onload = function() {

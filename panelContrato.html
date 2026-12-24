@@ -1,185 +1,156 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
   <meta charset="UTF-8">
   <base target="_top">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+  <?!= estilos ?>
   <style>
-    body { font-family: 'Segoe UI', sans-serif; background-color: #f4f7f6; padding: 20px; }
-    .card { margin-bottom: 20px; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-    .card-header { background-color: #fff; font-weight: bold; border-bottom: 1px solid #eee; color: #333; }
-    .estado-verde { background: #d4edda; border-left: 5px solid #28a745; }
-    .estado-amarillo { background: #fff3cd; border-left: 5px solid #ffc107; }
-    .estado-rojo { background: #f8d7da; border-left: 5px solid #dc3545; }
-    .indicador-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 5px; }
-    .dot-verde { background: #28a745; }
-    .dot-amarillo { background: #ffc107; }
-    .dot-rojo { background: #dc3545; }
-    .dot-gris { background: #ccc; }
-    .nav-tabs .nav-link { color: #666; font-weight: 500; }
-    .nav-tabs .nav-link.active { color: #0d6efd; border-bottom: 3px solid #0d6efd; }
-    .stage-row td { vertical-align: middle; }
-    .hidden { display: none; }
-    .btn-indicators { background: linear-gradient(135deg, #6B2C91 0%, #4B1F66 100%); color: white; border: none; }
-    .btn-indicators:hover { color: #eee; transform: translateY(-2px); }
-    #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; margin-bottom: 24px; }
+    .resumen dt { font-size: 0.875rem; font-weight: 400; color: var(--tinta-suave); }
+    .resumen dd { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+
+    .pestanas { gap: 4px; list-style: none; padding: 0; margin: 0; }
+    .pestanas .nav-link { transition: none; color: var(--tinta-suave); font-weight: 600; padding: 10px 18px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; }
+    .pestanas .nav-link:hover { color: var(--azul); }
+    .pestanas .nav-link.active { background: var(--papel); border-color: var(--linea); color: var(--azul-oscuro); position: relative; z-index: 1; margin-bottom: -1px; padding-bottom: 11px; }
+    #formulario { border-top-left-radius: 0; }
+
+    /* La ruta: cada punto es una etapa; relleno = terminada, anillo = en curso, gris = sin iniciar */
+    .etapas { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
+    .ruta h3 { color: var(--tinta-suave); font-size: 0.875rem; margin: 0 0 6px 12px; }
+    .ruta h3 ~ h3 { margin-top: 18px; }
+    .etapa { position: relative; display: flex; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-radius: 4px; background: none; color: inherit; text-align: left; }
+    .etapa:hover { background: #f3f7f9; }
+    .etapa[aria-current] { background: var(--azul-claro); }
+    .etapa + .etapa::before { content: ''; position: absolute; left: 20px; top: -13px; height: 24px; width: 2px; background: var(--linea); }
+    .etapa-nombre { display: block; font-weight: 600; line-height: 1.3; }
+    .etapa-nota { display: block; font-size: 0.875rem; color: var(--tinta-suave); }
+    .punto { --c: var(--gris); position: relative; z-index: 1; flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 3px solid var(--c); background: var(--papel); }
+    .punto.terminada { background: var(--c); }
+    .punto.verde { --c: var(--verde); }
+    .punto.amarillo { --c: var(--ambar); }
+    .punto.rojo { --c: var(--rojo); }
+    .obs { border-top: 1px solid var(--linea); margin-top: 24px; padding-top: 20px; }
+
+    .guardar { position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: flex-end; align-items: center; gap: 20px; padding: 16px 0; margin-top: 8px; background: var(--fondo); }
+
+    @media (max-width: 760px) {
+      .etapas { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .ruta { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 8px; }
+      .ruta h3, .etapa + .etapa::before { display: none; }
+      .etapa { width: auto; flex: none; max-width: 190px; }
+      .pestanas .nav-link { padding-inline: 11px; }
+    }
   </style>
 </head>
-<body>
-  <div id="loader"><div class="spinner-border text-primary"></div></div>
-  <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center bg-white p-3 mb-4 rounded shadow-sm">
-      <div class="d-flex align-items-center">
-        <h3 id="header_title" class="mb-0 me-3">Registro de Gestión de Contratos</h3>
-        <span id="userWelcome" class="badge bg-secondary"></span>
-      </div>
+<body data-pagina="listaRegistros">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido">
+    <div class="encabezado">
       <div>
-        <button id="btnNuevo" class="btn btn-outline-primary me-2" onclick="App.ir('panelContrato')">+ Nuevo Registro</button>
-        <button class="btn btn-outline-secondary me-2" onclick="App.ir('listaRegistros')">📋 Ver Listado</button>
-        <button class="btn btn-indicators me-2" onclick="App.ir('dashboardKPI')">📊 Dashboard de Indicadores</button>
-        <button id="btnBitacora" class="btn btn-outline-warning me-2 d-none solo-admin" onclick="App.ir('Bitacora')">📜 Bitácora</button>
-        <button id="btnAdminUsuarios" class="btn btn-outline-dark me-2 d-none solo-admin" onclick="App.ir('Usuarios_Admin')">👥 Usuarios</button>
-        <button class="btn btn-outline-danger" onclick="App.salir()">Cerrar Sesión</button>
+        <h1 id="header_title">Contrato</h1>
+        <p id="avance" class="suave mt-1 mb-0"></p>
       </div>
+      <a id="volver" href="#" target="_top">Volver a contratos</a>
     </div>
 
-    <!-- Información General -->
-    <!-- Timeline (Solo visible en modificación) -->
-    <div id="timeline_container" class="card hidden">
-      <div class="card-header">Estatus del Proceso</div>
-      <div class="card-body">
-        <div id="timeline_barras" class="timeline-barras" style="display: flex; height: 30px; border-radius: 5px; overflow: hidden; margin-bottom: 10px; background: #eee;">
-          <!-- Dinámico -->
-        </div>
-      </div>
-    </div>
+    <dl id="resumen" class="resumen hidden"></dl>
 
-    <div class="card">
-      <div class="card-header">1. Información General</div>
-      <div class="card-body">
-        <div class="row g-3">
-          <div class="col-md-3">
-            <label class="form-label">Número de Contrato</label>
-            <input type="text" id="info_numContrato" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Dependencia Ejecutora</label>
-            <select id="info_dependencia" class="form-select"></select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Tipo de Contratación</label>
-            <select id="info_tipoContratacion" class="form-select"></select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Procedimiento</label>
-            <select id="info_procedimiento" class="form-select"></select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Tipo de Contrato</label>
-            <select id="info_tipoContrato" class="form-select">
-              <option value="Nuevo">Nuevo</option>
-              <option value="Modificatorio">Modificatorio</option>
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Proveedor</label>
-            <input type="text" id="info_proveedor" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Inicio Vigencia</label>
-            <input type="date" id="info_inicioVigencia" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Fin Vigencia</label>
-            <input type="date" id="info_finVigencia" class="form-control">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label">Monto</label>
-            <input type="number" id="info_monto" class="form-control" step="0.01">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label">Desglose</label>
-            <input type="text" id="info_desglose" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Fecha Aprobación</label>
-            <input type="date" id="info_fechaAprobacion" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Fecha Solicitud</label>
-            <input type="date" id="info_fechaSolicitud" class="form-control">
-          </div>
-          <div class="col-12">
-            <label class="form-label">Objeto</label>
-            <textarea id="info_objeto" class="form-control" rows="2"></textarea>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Etapas de Proceso -->
-    <ul class="nav nav-tabs" id="tabsProceso" role="tablist">
-      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabInterna">Etapa Interna</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabExterna">Etapa Externa</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDocumentos">Documentos</button></li>
+    <ul class="nav pestanas" role="tablist">
+      <li><button type="button" class="nav-link active" id="irDatos" data-bs-toggle="tab" data-bs-target="#tabDatos" role="tab">Datos generales</button></li>
+      <li><button type="button" class="nav-link" id="irEtapas" data-bs-toggle="tab" data-bs-target="#tabEtapas" role="tab">Etapas</button></li>
+      <li><button type="button" class="nav-link" id="irDocumentos" data-bs-toggle="tab" data-bs-target="#tabDocumentos" role="tab">Documentos</button></li>
     </ul>
 
-    <div class="tab-content card p-3 border-top-0 rounded-bottom">
-      <div class="tab-pane fade show active" id="tabInterna">
-        <table class="table align-middle">
-          <thead>
-            <tr>
-              <th width="20%">Sub-etapa</th>
-              <th width="15%">Estatus</th>
-              <th width="15%">Inicio</th>
-              <th width="15%">Observación / Solv.</th>
-              <th width="15%">Fin</th>
-              <th>Días / Ind.</th>
-            </tr>
-          </thead>
-          <tbody id="bodyInterna"></tbody>
-        </table>
-      </div>
-      <div class="tab-pane fade" id="tabExterna">
-        <table class="table align-middle">
-          <thead>
-            <tr>
-              <th width="20%">Área / Etapa</th>
-              <th width="15%">Estatus</th>
-              <th width="15%">Inicio</th>
-              <th width="15%">Observación / Solv.</th>
-              <th width="15%">Fin</th>
-              <th>Días / Ind.</th>
-            </tr>
-          </thead>
-          <tbody id="bodyExterna"></tbody>
-        </table>
-      </div>
-      <div class="tab-pane fade" id="tabDocumentos">
+    <div class="tab-content bloque" id="formulario">
+      <div class="tab-pane show active" id="tabDatos" role="tabpanel" aria-labelledby="irDatos">
         <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">Comité (URL)</label>
-            <input type="url" id="doc_comite" class="form-control" placeholder="https://ejemplo.com/comite">
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_numContrato">Número de contrato</label>
+            <input type="text" id="info_numContrato" class="form-control">
           </div>
-          <div class="col-md-6">
-            <label class="form-label">Expediente (URL)</label>
-            <input type="url" id="doc_expediente" class="form-control" placeholder="https://ejemplo.com/expediente">
+          <div class="col-sm-6">
+            <label class="form-label" for="info_dependencia">Dependencia ejecutora</label>
+            <select id="info_dependencia" class="form-select"></select>
           </div>
-          <div class="col-md-6">
-            <label class="form-label">Contrato con garantía (URL)</label>
-            <input type="url" id="doc_contrato" class="form-control" placeholder="https://ejemplo.com/contrato">
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_proveedor">Proveedor</label>
+            <input type="text" id="info_proveedor" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="info_objeto">Objeto</label>
+            <textarea id="info_objeto" class="form-control" rows="2"></textarea>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_tipoContratacion">Tipo de contratación</label>
+            <select id="info_tipoContratacion" class="form-select"></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_procedimiento">Procedimiento</label>
+            <select id="info_procedimiento" class="form-select"></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_tipoContrato">Tipo de contrato</label>
+            <select id="info_tipoContrato" class="form-select"><option value="Nuevo">Nuevo</option><option value="Modificatorio">Modificatorio</option></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_monto">Monto</label>
+            <input type="number" id="info_monto" class="form-control" step="0.01" min="0">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_fechaSolicitud">Fecha de solicitud</label>
+            <input type="date" id="info_fechaSolicitud" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_fechaAprobacion">Fecha de aprobación</label>
+            <input type="date" id="info_fechaAprobacion" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_inicioVigencia">Inicio de vigencia</label>
+            <input type="date" id="info_inicioVigencia" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_finVigencia">Fin de vigencia</label>
+            <input type="date" id="info_finVigencia" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="info_desglose">Desglose</label>
+            <input type="text" id="info_desglose" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="tabEtapas" role="tabpanel" aria-labelledby="irEtapas">
+        <div class="etapas">
+          <nav id="ruta" class="ruta" aria-label="Etapas del contrato"></nav>
+          <div id="detalleEtapas"></div>
+        </div>
+      </div>
+      <div class="tab-pane" id="tabDocumentos" role="tabpanel" aria-labelledby="irDocumentos">
+        <p class="suave">Pegue el enlace de cada documento. El expediente cuenta como completo cuando están los tres.</p>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label" for="doc_comite">Comité</label>
+            <input type="url" id="doc_comite" class="form-control" placeholder="https://">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="doc_expediente">Expediente</label>
+            <input type="url" id="doc_expediente" class="form-control" placeholder="https://">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="doc_contrato">Contrato con garantía</label>
+            <input type="url" id="doc_contrato" class="form-control" placeholder="https://">
           </div>
         </div>
       </div>
     </div>
 
-    <div class="text-center mt-4">
-      <button id="btnGuardar" class="btn btn-success btn-lg px-5" onclick="guardarRegistro()">GUARDAR REGISTRO</button>
-      <div id="msgReadOnly" class="alert alert-info d-none">
-        Usted está en modo de solo lectura. No puede guardar cambios.
-      </div>
+    <div class="guardar">
+      <span id="estadoGuardado" class="suave" role="status"></span>
+      <button id="btnGuardar" class="btn btn-primary px-4" onclick="guardarRegistro()">Guardar contrato</button>
     </div>
-  </div>
+  </main>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
   <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
@@ -190,6 +161,7 @@
 
     window.onload = async function() {
       if (!App.iniciar()) return;
+      document.getElementById('volver').href = App.url('listaRegistros');
       const idCarga = "<?= idCarga ?>";
       try {
         panel = await App.llamar('obtenerPanel', idCarga);
@@ -201,45 +173,54 @@
         }
         if (panel.contrato) {
           cargarDatosEnForm(panel.contrato);
-          mostrarModificacion();
-        } else {
-          document.getElementById('header_title').innerText = 'Nuevo Registro de Contrato';
+          bootstrap.Tab.getOrCreateInstance(document.getElementById('irEtapas')).show();
         }
+        const pendiente = stagesDef.find(s => campo(s.key, 'est').value !== 'Completa');
+        elegirEtapa((pendiente || stagesDef[0]).key);
+        refrescar();
         disableAllInputsForAuditor();
+        const formulario = document.getElementById('formulario');
+        ['input', 'change'].forEach(tipo => formulario.addEventListener(tipo, () => {
+          document.getElementById('estadoGuardado').innerText = 'Hay cambios sin guardar';
+          refrescar();
+        }));
       } catch (err) {
         App.error(err);
       }
       App.cargando(false);
     };
 
-    function mostrarModificacion() {
-      document.getElementById('header_title').innerText = 'Modificación de Registro: ' + consecutivoActual;
-      document.getElementById('timeline_container').classList.remove('hidden');
-      recalcular();
+    const campo = (key, nombre) => document.getElementById(`st_${key}_${nombre}`);
+    const ocultar = (id, si) => document.getElementById(id).classList.toggle('hidden', si);
+
+    // Actualiza título, resumen y ruta con lo que hay en el formulario
+    function refrescar() {
+      stagesDef.forEach(s => {
+        ajustarEtapa(s);
+        pintarIndicador(s);
+      });
+      const v = id => document.getElementById(id).value;
+      const fecha = iso => iso ? iso.split('-').reverse().join('/') : 'sin fecha';
+      document.getElementById('header_title').innerText = consecutivoActual
+        ? 'Contrato ' + (v('info_numContrato') || 'sin número') : 'Nuevo contrato';
+      const listas = stagesDef.filter(s => campo(s.key, 'est').value === 'Completa').length;
+      document.getElementById('avance').innerText = consecutivoActual
+        ? `Registro ${consecutivoActual}. ${listas} de ${stagesDef.length} etapas completas.`
+        : 'Capture los datos generales y guarde. Puede completar las etapas después.';
+      ocultar('resumen', !consecutivoActual);
+      document.getElementById('resumen').innerHTML = [
+        ['Dependencia', v('info_dependencia') || '-'],
+        ['Proveedor', v('info_proveedor') || '-'],
+        ['Monto', v('info_monto') === '' ? '-' : Number(v('info_monto')).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })],
+        ['Vigencia', v('info_inicioVigencia') || v('info_finVigencia') ? `${fecha(v('info_inicioVigencia'))} al ${fecha(v('info_finVigencia'))}` : '-']
+      ].map(([t, d]) => `<div><dt>${t}</dt><dd>${App.esc(d)}</dd></div>`).join('');
     }
 
     function disableAllInputsForAuditor() {
       if (App.rol() !== 'Auditor') return;
-
-      // Desactivar todos los inputs, select y textareas
-      const inputs = document.querySelectorAll('input, select, textarea');
-      inputs.forEach(el => {
-        el.disabled = true;
-      });
-
-      // Ocultar botones de Guardar y Nuevo
-      const btnGuardar = document.getElementById('btnGuardar');
-      if (btnGuardar) btnGuardar.style.display = 'none';
-
-      const btnNuevo = document.getElementById('btnNuevo');
-      if (btnNuevo) btnNuevo.style.display = 'none';
-
-      // Mostrar mensaje de solo lectura
-      const msgReadOnly = document.getElementById('msgReadOnly');
-      if (msgReadOnly) {
-        msgReadOnly.classList.remove('d-none');
-        msgReadOnly.innerHTML = `Usted está en modo de solo lectura como Auditor. No puede crear ni guardar cambios.`;
-      }
+      document.querySelectorAll('#formulario input, #formulario select, #formulario textarea').forEach(el => { el.disabled = true; });
+      document.getElementById('btnGuardar').style.display = 'none';
+      document.getElementById('estadoGuardado').innerText = 'Solo lectura: su rol de Auditor permite consultar, no modificar.';
     }
 
     function cargarDatosEnForm(data) {
@@ -281,7 +262,6 @@
             const chkSeExime = document.getElementById(`st_${s.key}_se_exime`);
             if (chkSeExime) {
               chkSeExime.checked = stage.seExime;
-              toggleExencion();
             }
 
             const dateExencion = document.getElementById(`st_${s.key}_fecha_exencion`);
@@ -289,10 +269,6 @@
               dateExencion.value = stage.fechaExencion;
             }
           }
-
-          handleStatusChange(s.key);
-          toggleObsMetadata(s.key);
-          toggleExternaOptions(s.key);
         }
       });
 
@@ -335,187 +311,125 @@
     ];
 
     function renderStages() {
-      const bI = document.getElementById('bodyInterna');
-      const bE = document.getElementById('bodyExterna');
-      bI.innerHTML = ''; bE.innerHTML = '';
+      const caja = (key, nombre, texto, control) => `<div class="col-sm-6">
+          <label class="form-label" for="st_${key}_${nombre}">${texto}</label>${control.replace('@', `id="st_${key}_${nombre}"`)}</div>`;
+      const fecha = '<input type="date" @ class="form-control">';
+      const casilla = (key, nombre, texto, extra) => `<div class="form-check form-check-inline">
+          <input class="form-check-input" id="st_${key}_${nombre}" ${extra}>
+          <label class="form-check-label" for="st_${key}_${nombre}">${texto}</label></div>`;
 
-      stagesDef.forEach(s => {
-        const tr = document.createElement('tr');
-        tr.className = 'stage-row';
-        tr.innerHTML = `
-          <td><strong>${s.label}</strong></td>
-          <td><select class="form-select form-select-sm" id="st_${s.key}_est" onchange="handleStatusChange('${s.key}'); recalcular()">
-            ${opciones(panel.listas.estatus)}
-          </select></td>
-          <td><input type="date" class="form-control form-control-sm" id="st_${s.key}_ini" onchange="recalcular()"></td>
-          <td>
-            <div id="obs_box_${s.key}" class="hidden mb-1">
-              <input type="date" class="form-control form-control-sm mb-1" id="st_${s.key}_fechaObs" placeholder="Fecha Obs">
-              <input type="text" class="form-control form-control-sm mb-1" id="st_${s.key}_detalleObs" placeholder="Detalle Obs" oninput="toggleObsMetadata('${s.key}')">
-              <div id="obs_metadata_${s.key}" class="hidden small p-2 border rounded bg-light">
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="tipo_obs_${s.key}" id="st_${s.key}_tipo_int" value="Interna" onchange="toggleExternaOptions('${s.key}')">
-                  <label class="form-check-label">Interna</label>
-                </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="tipo_obs_${s.key}" id="st_${s.key}_tipo_ext" value="Externa" onchange="toggleExternaOptions('${s.key}')">
-                  <label class="form-check-label">Externa</label>
-                </div>
-                <div id="externa_options_${s.key}" class="hidden mt-1 border-top pt-1">
-                   <div class="form-check">
-                     <input class="form-check-input" type="checkbox" id="st_${s.key}_orig_jur">
-                     <label class="form-check-label">Jurídico</label>
-                   </div>
-                   <div class="form-check">
-                     <input class="form-check-input" type="checkbox" id="st_${s.key}_orig_dep">
-                     <label class="form-check-label">Dependencia</label>
-                   </div>
-                </div>
+      const grupo = (titulo, cat) => `<h3>${titulo}</h3>` + stagesDef.filter(s => s.cat === cat).map(s => `
+        <button type="button" class="etapa" data-etapa="${s.key}">
+          <span class="punto" id="st_${s.key}_dot"></span>
+          <span><span class="etapa-nombre">${s.label}</span><span class="etapa-nota" id="st_${s.key}_nota"></span></span>
+        </button>`).join('');
+      document.getElementById('ruta').innerHTML = grupo('Etapa interna', 'I') + grupo('Etapa externa', 'E');
+
+      document.getElementById('detalleEtapas').innerHTML = stagesDef.map(({ key, label }) => `
+        <section id="det_${key}" class="hidden" aria-labelledby="tit_${key}">
+          <h2 id="tit_${key}">${label}</h2>
+          <p id="st_${key}_dias" class="suave mt-1"></p>
+          <div class="row g-3">
+            <div class="col-12"><div class="row"><div class="col-sm-6">
+              <label class="form-label" for="st_${key}_est">Estatus</label>
+              <select id="st_${key}_est" class="form-select">${opciones(panel.listas.estatus)}</select></div></div></div>
+            ${caja(key, 'ini', 'Fecha de inicio', fecha)}
+            ${caja(key, 'fin', 'Fecha de fin', fecha + '<div class="form-text" id="ayuda_fin_' + key + '">Se habilita al marcar la etapa como Completa.</div>')}
+            ${key !== 'anexo' ? '' : `
+              ${caja(key, 'vig', 'Fecha de vigencia', fecha)}
+              ${caja(key, 'monto_sin_iva', 'Monto sin IVA', '<input type="number" @ class="form-control" step="0.01" min="0">')}
+              <div class="col-12">${casilla(key, 'se_exime', 'Se exime', 'type="checkbox"')}</div>
+              <div id="exencion_box" class="col-12"><div class="row">${caja(key, 'fecha_exencion', 'Fecha de exención', fecha)}</div></div>`}
+          </div>
+          <div id="obs_box_${key}" class="obs">
+            <h3 class="mb-3">Observación</h3>
+            <div class="row g-3">
+              <div class="col-12">
+                <label class="form-label" for="st_${key}_detalleObs">Detalle</label>
+                <textarea id="st_${key}_detalleObs" class="form-control" rows="2"></textarea>
+              </div>
+              ${caja(key, 'fechaObs', 'Fecha de la observación', fecha)}
+              ${caja(key, 'fechaSolv', 'Fecha en que se solventó', fecha)}
+              <div class="col-12" id="obs_metadata_${key}">
+                <span class="form-label d-block">Tipo</span>
+                ${casilla(key, 'tipo_int', 'Interna', `type="radio" name="tipo_obs_${key}" value="Interna"`)}
+                ${casilla(key, 'tipo_ext', 'Externa', `type="radio" name="tipo_obs_${key}" value="Externa"`)}
+              </div>
+              <div class="col-12" id="externa_options_${key}">
+                <span class="form-label d-block">Origen</span>
+                ${casilla(key, 'orig_jur', 'Jurídico', 'type="checkbox"')}
+                ${casilla(key, 'orig_dep', 'Dependencia', 'type="checkbox"')}
               </div>
             </div>
-            <input type="date" class="form-control form-control-sm" id="st_${s.key}_fechaSolv" placeholder="Solv." onchange="handleSolvChange('${s.key}')">
-          </td>
-          <td>
-            <input type="date" class="form-control form-control-sm mb-1" id="st_${s.key}_fin" disabled onchange="recalcular()">
-            ${s.key === 'anexo' ? `
-              <div class="mt-1 border-top pt-1">
-                <input type="date" class="form-control form-control-sm mb-1" id="st_${s.key}_vig" placeholder="Fecha Vigencia" title="Fecha de Vigencia">
-                <input type="number" class="form-control form-control-sm mb-1" id="st_${s.key}_monto_sin_iva" placeholder="Monto sin IVA" title="Monto sin IVA" step="0.01">
+          </div>
+        </section>`).join('');
+    }
 
-                <div class="form-check mt-1">
-                  <input class="form-check-input" type="checkbox" id="st_${s.key}_se_exime" onchange="toggleExencion()">
-                  <label class="form-check-label small" for="st_${s.key}_se_exime">Se exime</label>
-                </div>
+    document.getElementById('ruta').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-etapa]');
+      if (boton) elegirEtapa(boton.dataset.etapa);
+    });
 
-                <div id="exencion_box" class="hidden mt-1">
-                  <label class="small text-muted mb-0">Fecha de exención</label>
-                  <input type="date" class="form-control form-control-sm" id="st_${s.key}_fecha_exencion">
-                </div>
-              </div>
-            ` : ''}
-          </td>
-          <td>
-            <span id="st_${s.key}_dias">0d</span>
-            <span id="st_${s.key}_dot" class="indicador-dot dot-gris"></span>
-          </td>
-        `;
-        if (s.cat === 'I') bI.appendChild(tr); else bE.appendChild(tr);
+    function elegirEtapa(key) {
+      stagesDef.forEach(s => ocultar('det_' + s.key, s.key !== key));
+      document.querySelectorAll('.etapa').forEach(b => {
+        if (b.dataset.etapa === key) {
+          b.setAttribute('aria-current', 'step');
+          const ruta = b.parentElement;
+          ruta.scrollLeft = b.offsetLeft - ruta.offsetLeft - 40; // Solo tiene efecto en el teléfono
+        } else {
+          b.removeAttribute('aria-current');
+        }
       });
     }
 
-    function handleStatusChange(key) {
-      const est = document.getElementById(`st_${key}_est`).value;
-      const obsBox = document.getElementById(`obs_box_${key}`);
-      const finInput = document.getElementById(`st_${key}_fin`);
+    // Muestra solo los campos que aplican. Lo ya capturado nunca se oculta
+    function ajustarEtapa({ key }) {
+      const est = campo(key, 'est').value;
+      const detalle = campo(key, 'detalleObs').value.trim();
+      const externa = campo(key, 'tipo_ext').checked;
+      const origen = campo(key, 'orig_jur').checked || campo(key, 'orig_dep').checked;
+      const tipo = externa || campo(key, 'tipo_int').checked;
+      const hayObs = detalle || tipo || origen || campo(key, 'fechaObs').value || campo(key, 'fechaSolv').value;
+      ocultar('obs_box_' + key, !(est === 'Observación' || hayObs));
+      ocultar('obs_metadata_' + key, !(detalle || tipo || origen));
+      ocultar('externa_options_' + key, !(externa || origen));
 
-      if (est === 'Observación') {
-        obsBox.classList.remove('hidden');
-        finInput.disabled = true;
-      } else if (est === 'Completa') {
-        finInput.disabled = false;
-        obsBox.classList.add('hidden');
-      } else {
-        obsBox.classList.add('hidden');
-        finInput.disabled = true;
+      if (App.rol() !== 'Auditor') {
+        const finBloqueado = est !== 'Completa' && !campo(key, 'fechaSolv').value;
+        campo(key, 'fin').disabled = finBloqueado;
+        ocultar('ayuda_fin_' + key, !finBloqueado);
       }
-    }
-
-    function handleSolvChange(key) {
-      const solv = document.getElementById(`st_${key}_fechaSolv`).value;
-      const finInput = document.getElementById(`st_${key}_fin`);
-      if (solv) finInput.disabled = false;
-    }
-
-    function toggleObsMetadata(key) {
-      const detail = document.getElementById(`st_${key}_detalleObs`).value;
-      const meta = document.getElementById(`obs_metadata_${key}`);
-      if (detail && detail.trim() !== "") {
-        meta.classList.remove('hidden');
-      } else {
-        meta.classList.add('hidden');
+      if (key === 'anexo') {
+        const exime = campo(key, 'se_exime').checked;
+        ocultar('exencion_box', !exime);
+        if (!exime) campo(key, 'fecha_exencion').value = '';
       }
-    }
-
-    function toggleExternaOptions(key) {
-      const isExt = document.getElementById(`st_${key}_tipo_ext`).checked;
-      const options = document.getElementById(`externa_options_${key}`);
-      if (isExt) {
-        options.classList.remove('hidden');
-      } else {
-        options.classList.add('hidden');
-      }
-    }
-
-    // Se repintan todas porque terminar la Entrega cierra el conteo de las etapas abiertas
-    function recalcular() {
-      stagesDef.forEach(pintarIndicador);
-      actualizarTimeline();
     }
 
     // Se calcula en el navegador con los umbrales del servidor. Una etapa abierta se mide contra hoy
     function pintarIndicador(s) {
-      const valor = campo => document.getElementById(`st_${s.key}_${campo}`).value;
-      const entregado = document.getElementById('st_entrega_est').value === 'Completa' && document.getElementById('st_entrega_fin').value;
-      const inicio = valor('ini');
-      const fin = valor('fin') || (valor('est') !== 'Completa' && !entregado ? panel.hoy : '');
-      let dias = 0, color = 'gris';
+      const est = campo(s.key, 'est').value;
+      const entregado = campo('entrega', 'est').value === 'Completa' && campo('entrega', 'fin').value;
+      const inicio = campo(s.key, 'ini').value;
+      const finReal = campo(s.key, 'fin').value;
+      const fin = finReal || (est !== 'Completa' && !entregado ? panel.hoy : '');
+      let color = '', nota = est, detalle = 'Capture la fecha de inicio para medir el tiempo.';
       if (inicio && fin) {
         const u = panel.umbrales;
-        dias = App.diasHabiles(inicio, fin, panel.inhabiles);
+        const dias = App.diasHabiles(inicio, fin, panel.inhabiles);
         color = dias <= (s.sec ? u.secretariaVerde : u.estandarVerde) ? 'verde'
           : dias <= (s.sec ? u.secretariaAmarillo : u.estandarAmarillo) ? 'amarillo' : 'rojo';
+        const cuenta = dias + (dias === 1 ? ' día' : ' días');
+        const lectura = { verde: 'en tiempo', amarillo: 'próxima a vencer', rojo: 'excedida' }[color];
+        nota = `${est}, ${cuenta}`;
+        detalle = `${cuenta} hábiles${finReal ? '' : ' hasta hoy'}, ${lectura}.`;
+      } else if (inicio) {
+        detalle = 'Capture la fecha de fin para medir el tiempo.';
       }
-      document.getElementById(`st_${s.key}_dias`).innerText = dias + 'd';
-      document.getElementById(`st_${s.key}_dot`).className = 'indicador-dot dot-' + color;
-    }
-
-    function actualizarTimeline() {
-      const timeline = document.getElementById('timeline_barras');
-      if (!timeline) return;
-      timeline.innerHTML = '';
-
-      stagesDef.forEach(s => {
-        const dot = document.getElementById(`st_${s.key}_dot`);
-        let color = '#ccc';
-        if (dot.classList.contains('dot-verde')) color = '#28a745';
-        else if (dot.classList.contains('dot-amarillo')) color = '#ffc107';
-        else if (dot.classList.contains('dot-rojo')) color = '#dc3545';
-
-        const segment = document.createElement('div');
-        segment.style.flex = "1";
-        segment.style.background = color;
-        segment.style.borderRight = "1px solid white";
-        segment.style.display = "flex";
-        segment.style.alignItems = "center";
-        segment.style.justifyContent = "center";
-        segment.style.fontSize = "10px";
-        segment.style.fontWeight = "bold";
-        segment.style.color = (color === '#ffc107' || color === '#ccc') ? '#333' : '#fff';
-        segment.style.padding = "0 4px";
-        segment.style.overflow = "hidden";
-        segment.style.textOverflow = "ellipsis";
-        segment.style.whiteSpace = "nowrap";
-        segment.title = s.label;
-        segment.innerText = s.label;
-        timeline.appendChild(segment);
-      });
-    }
-
-    function toggleExencion() {
-      const chk = document.getElementById('st_anexo_se_exime');
-      const box = document.getElementById('exencion_box');
-      const inputFecha = document.getElementById('st_anexo_fecha_exencion');
-
-      if (chk && chk.checked) {
-        if (box) box.classList.remove('hidden');
-        if (inputFecha) inputFecha.disabled = false;
-      } else {
-        if (box) box.classList.add('hidden');
-        if (inputFecha) {
-          inputFecha.disabled = true;
-          inputFecha.value = "";
-        }
-      }
+      campo(s.key, 'nota').innerText = nota;
+      campo(s.key, 'dias').innerText = detalle;
+      campo(s.key, 'dot').className = `punto ${color} ${est === 'Completa' ? 'terminada' : ''}`;
     }
 
     function isValidUrl(string) {
@@ -599,18 +513,19 @@
 
       const boton = document.getElementById('btnGuardar');
       boton.disabled = true;
-      boton.innerText = 'GUARDANDO...';
+      boton.innerText = 'Guardando...';
       try {
         const res = await App.llamar('guardarProgresoContrato', data);
         consecutivoActual = res.consecutivo;
-        mostrarModificacion();
-        alert(res.message);
+        document.getElementById('estadoGuardado').innerText = '';
+        refrescar();
+        App.mensaje(res.message);
       } catch (err) {
         // No se redirige: así no se pierde lo capturado
         alert(err.sesion ? 'Su sesión expiró y los cambios NO se guardaron. Copie lo que necesite antes de volver a iniciar sesión.' : 'No se guardó: ' + err.message);
       }
       boton.disabled = false;
-      boton.innerText = 'GUARDAR REGISTRO';
+      boton.innerText = 'Guardar contrato';
     }
   </script>
 </body>

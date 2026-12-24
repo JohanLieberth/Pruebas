@@ -1,0 +1,99 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
+<style>
+  /* Tema de la app. Para cambiar los colores basta con editar estas variables.
+     Verde, ámbar y rojo se reservan para el semáforo de tiempos. */
+  :root {
+    --fondo: #f3f6f7;
+    --papel: #ffffff;
+    --tinta: #1c2b36;
+    --tinta-suave: #566874;
+    --linea: #d3dde2;
+    --azul: #1b6480;
+    --azul-oscuro: #124659;
+    --azul-claro: #e2eff4;
+    --verde: #2c7a4b;
+    --ambar: #dc9a00;
+    --rojo: #bf3636;
+    --gris: #a9b7bf;
+  }
+
+  body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: 'Public Sans', 'Segoe UI', system-ui, sans-serif; font-size: 1rem; }
+  h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
+  h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
+  h3 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+  .contenido { max-width: 1200px; margin: 0 auto; padding: 28px 24px 48px; }
+  .encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 20px; }
+  .bloque { background: var(--papel); border: 1px solid var(--linea); border-radius: 6px; padding: 24px; }
+  .bloque + .bloque { margin-top: 20px; }
+  .suave { color: var(--tinta-suave); }
+  .hidden { display: none !important; }
+  :focus-visible { outline: 3px solid #6fb3cc; outline-offset: 2px; }
+
+  /* Barra de navegación, igual en todas las páginas */
+  #barra:empty { display: none; }
+  #barra { background: var(--azul-oscuro); color: #fff; }
+  .barra-interior { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+  .barra-marca { font-weight: 700; padding: 14px 0; }
+  .barra-enlaces { display: flex; flex-wrap: wrap; flex: 1; gap: 0 4px; }
+  .barra-enlaces a { color: #d5e6ed; text-decoration: none; padding: 14px 12px 11px; border-bottom: 3px solid transparent; }
+  .barra-enlaces a:hover { color: #fff; }
+  .barra-enlaces a[aria-current] { color: #fff; font-weight: 600; border-color: #8fd0e6; }
+  .barra-usuario { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: #d5e6ed; }
+  .barra-usuario button { background: none; border: 1px solid #6d98a8; border-radius: 4px; color: #fff; padding: 4px 12px; }
+  .barra-usuario button:hover { background: var(--azul); }
+
+  /* Controles */
+  .btn { --bs-btn-border-radius: 4px; --bs-btn-font-weight: 600; }
+  .btn-primary { --bs-btn-bg: var(--azul); --bs-btn-border-color: var(--azul); --bs-btn-hover-bg: var(--azul-oscuro); --bs-btn-hover-border-color: var(--azul-oscuro); --bs-btn-active-bg: var(--azul-oscuro); --bs-btn-active-border-color: var(--azul-oscuro); --bs-btn-disabled-bg: var(--azul); --bs-btn-disabled-border-color: var(--azul); }
+  .btn-secundario { --bs-btn-color: var(--azul); --bs-btn-border-color: var(--linea); --bs-btn-bg: var(--papel); --bs-btn-hover-color: var(--azul-oscuro); --bs-btn-hover-bg: var(--azul-claro); --bs-btn-hover-border-color: var(--azul); --bs-btn-active-bg: var(--azul-claro); --bs-btn-active-color: var(--azul-oscuro); }
+  .btn-quitar { --bs-btn-color: var(--rojo); --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--rojo); --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--rojo); }
+  .form-label { font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+  .form-control, .form-select { border-color: #b4c3cb; border-radius: 4px; color: var(--tinta); }
+  .form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--azul); box-shadow: 0 0 0 3px #cbe3ec; }
+  .form-control:disabled, .form-select:disabled { background: #edf1f3; }
+  .form-check-input { border-color: #8fa2ad; }
+  .form-check-input:checked { background-color: var(--azul); border-color: var(--azul); }
+  a { color: var(--azul); }
+
+  /* Tablas; en el teléfono cada fila se lee como una ficha */
+  .tabla { width: 100%; border-collapse: collapse; }
+  .tabla th { text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--tinta-suave); padding: 0 12px 10px; border-bottom: 1px solid var(--linea); }
+  .tabla td { padding: 14px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; overflow-wrap: break-word; }
+  .tabla tbody tr:last-child td { border-bottom: 0; }
+  .tabla tbody tr:hover { background: #f8fafb; }
+  .tabla .menor { display: block; font-size: 0.875rem; color: var(--tinta-suave); }
+  .tabla .acciones { white-space: nowrap; text-align: right; }
+
+  .etiqueta { display: inline-block; white-space: nowrap; font-size: 0.875rem; font-weight: 600; padding: 2px 10px; border-radius: 4px; background: var(--azul-claro); color: var(--azul-oscuro); }
+  .etiqueta.neutra { background: #e9eef0; color: #3d4e59; }
+  .etiqueta.quitar { background: #f9e4e4; color: #8f2424; }
+
+  /* Mensajes */
+  #loader { position: fixed; inset: 0; background: rgba(243,246,247,0.8); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+  #loader .spinner-border { color: var(--azul); }
+  #mensaje { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 2100; background: var(--tinta); color: #fff; padding: 12px 20px; border-radius: 4px; max-width: 90vw; }
+
+  @media (max-width: 760px) {
+    .contenido { padding: 20px 16px 40px; }
+    .bloque { padding: 16px; }
+    .barra-interior { padding: 0 16px; }
+    .barra-marca { flex: 1; }
+    .barra-enlaces { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
+    .barra-enlaces a { white-space: nowrap; padding-top: 8px; }
+    .barra-usuario #userWelcome { display: none; }
+  }
+
+  @media (max-width: 960px) {
+    .tabla thead { display: none; }
+    .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; }
+    .tabla tr { padding: 14px 0; border-bottom: 1px solid var(--linea); }
+    .tabla tbody tr:last-child { border-bottom: 0; }
+    .tabla td { border: 0; padding: 3px 0; }
+    .tabla td[data-t]::before { content: attr(data-t) ': '; color: var(--tinta-suave); font-size: 0.875rem; }
+    .tabla td[data-t] .menor { display: inline; }
+    .tabla .acciones { text-align: left; padding-top: 10px; }
+    .tabla td { overflow-wrap: anywhere; }
+  }
+</style>

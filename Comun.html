@@ -54,7 +54,7 @@
 
     // El navegador puede bloquear la redirección automática, por eso también se muestra un enlace
     aviso(mensaje, page, textoEnlace) {
-      document.body.innerHTML = `<div class="container text-center py-5"><p>${App.esc(mensaje)}</p>
+      document.body.innerHTML = `<div class="contenido text-center py-5"><p>${App.esc(mensaje)}</p>
         <a class="btn btn-primary" target="_top" href="${App.esc(App.url(page))}">${App.esc(textoEnlace)}</a></div>`;
       try { App.ir(page); } catch (_) { /* queda el enlace */ }
     },
@@ -79,12 +79,37 @@
         App.aviso('No tiene permisos para ver esta página.', 'listaRegistros', 'Ir al listado');
         return false;
       }
-      const saludo = document.getElementById('userWelcome');
-      if (saludo) saludo.innerText = `${App.leer('userNombre')} (${App.rol()})`;
-      if (App.rol() === 'Administrador') {
-        document.querySelectorAll('.solo-admin').forEach(el => el.classList.remove('d-none'));
-      }
+      App.pintarBarra();
       return true;
+    },
+
+    pintarBarra() {
+      const paginas = [['listaRegistros', 'Contratos'], ['dashboardKPI', 'Indicadores']];
+      if (App.rol() === 'Administrador') {
+        paginas.push(['Usuarios_Admin', 'Usuarios'], ['Bitacora', 'Bitácora'], ['Configuracion', 'Configuración']);
+      }
+      const enlaces = paginas.map(([pagina, texto]) =>
+        `<a href="${App.esc(App.url(pagina))}" target="_top"${document.body.dataset.pagina === pagina ? ' aria-current="page"' : ''}>${texto}</a>`).join('');
+      document.getElementById('barra').innerHTML = `<div class="barra-interior">
+        <span class="barra-marca">Gestión de Contratos</span>
+        <nav class="barra-enlaces" aria-label="Principal">${enlaces}</nav>
+        <div class="barra-usuario"><span id="userWelcome">${App.esc(App.leer('userNombre'))}, ${App.esc(App.rol())}</span>
+          <button type="button" onclick="App.salir()">Cerrar sesión</button></div></div>`;
+    },
+
+    // Confirmación breve que no interrumpe; los errores siguen usando alert
+    mensaje(texto) {
+      let el = document.getElementById('mensaje');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'mensaje';
+        el.setAttribute('role', 'status');
+        document.body.appendChild(el);
+      }
+      el.innerText = texto;
+      el.classList.remove('hidden');
+      clearTimeout(App.reloj);
+      App.reloj = setTimeout(() => el.classList.add('hidden'), 4000);
     },
 
     // Misma lógica que calcularDiasHabiles_ en Código.gs

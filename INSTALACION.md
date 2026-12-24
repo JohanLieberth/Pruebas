@@ -5,6 +5,7 @@ En el Google Sheet abra **Extensiones > Apps Script** y copie estos archivos con
 
 - `Código.gs`
 - `Comun.html`
+- `Estilos.html`
 - `Login.html`
 - `listaRegistros.html`
 - `panelContrato.html`
@@ -13,7 +14,7 @@ En el Google Sheet abra **Extensiones > Apps Script** y copie estos archivos con
 - `Usuarios_Admin.html`
 - `Configuracion.html`
 
-**Si actualiza una versión anterior:** haga primero una copia del Google Sheet, reemplace los archivos, agregue `Comun.html` (es nuevo) y elimine `gestionDocumental.html`. Los contratos se conservan.
+**Si actualiza una versión anterior:** haga primero una copia del Google Sheet, reemplace los archivos, agregue `Comun.html` y `Estilos.html` (son nuevos) y elimine `gestionDocumental.html`. Los contratos se conservan.
 
 ## 2. Preparar antes de publicar (obligatorio)
 1. Recargue el Google Sheet. Aparecerá el menú **Gestión de Contratos**.
@@ -53,6 +54,9 @@ Se cuentan de lunes a viernes, incluidos el día inicial y el final, sin los de 
 - **Secretaría Municipal:** verde hasta 5, amarillo hasta 9, rojo desde 10.
 
 Los límites se cambian en la pantalla **Configuración**.
+
+## Cambiar los colores
+Todos los colores están al inicio de `Estilos.html`, en `:root`. Verde, ámbar y rojo se reservan para el semáforo de tiempos.
 
 ## Recuperar el acceso
 - Cinco intentos fallidos bloquean la cuenta 15 minutos.

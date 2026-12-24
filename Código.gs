@@ -91,6 +91,7 @@ function doGet(e) {
   const template = HtmlService.createTemplateFromFile(page);
   template.idCarga = String(p.id || p.consecutivo || '').slice(0, 50);
   template.webAppUrl = getWebAppUrl_();
+  template.estilos = HtmlService.createHtmlOutputFromFile('Estilos').getContent();
   template.comun = HtmlService.createHtmlOutputFromFile('Comun').getContent();
   return template.evaluate()
     .setTitle('Sistema de Gestión de Contratos')
