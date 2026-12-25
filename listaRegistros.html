@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+  <?!= estilos ?>
+  <style>
+    .filtros { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    .filtros input { flex: 1 1 260px; }
+  </style>
+</head>
+<body data-pagina="listaRegistros">
+  <header id="barra"></header>
+  <main class="contenido">
+    <div class="encabezado">
+      <h1>Contratos</h1>
+      <button id="btnNuevo" class="btn btn-primary" onclick="App.ir('panelContrato')">Nuevo contrato</button>
+    </div>
+
+    <div class="bloque">
+      <div class="filtros">
+        <input type="search" id="searchInput" class="form-control" aria-label="Buscar contratos" placeholder="Buscar por número, dependencia o proveedor" oninput="filtrarLista()">
+        <div id="filtroEstado" class="btn-group" role="group" aria-label="Filtrar por estado"></div>
+        <button class="btn btn-secundario" onclick="cargarLista()">Actualizar</button>
+      </div>
+      <table class="tabla">
+        <thead>
+          <tr><th style="width: 19%">Contrato</th><th>Dependencia</th><th>Proveedor</th><th style="width: 11.75rem">Estado</th><th style="width: 7.5rem">Documentos</th><th>Última edición</th><th class="col-acciones"></th></tr>
+        </thead>
+        <tbody id="listaBody"><tr><td colspan="7">Cargando contratos...</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
+  <script>
+    let listaCompleta = [];
+
+    async function cargarLista() {
+      try {
+        listaCompleta = await App.llamar('obtenerListaContratos');
+        filtrarLista();
+      } catch (err) {
+        App.error(err);
+      }
+    }
+
+    const ESTADOS = { todos: 'Todos', proceso: 'En proceso', final: 'Finalizados' };
+    let estadoElegido = 'todos';
+    const cumpleEstado = (c, estado) => estado === 'todos' || c.esFinalizado === (estado === 'final');
+
+    function filtrarLista() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const hallados = listaCompleta.filter(c =>
+        [c.consecutivo, c.numContrato, c.dependencia, c.tipo, c.proveedor, c.estatus]
+          .some(v => String(v).toLowerCase().includes(query)));
+
+      document.getElementById('filtroEstado').innerHTML = Object.keys(ESTADOS).map(e =>
+        `<button type="button" class="btn ${e === estadoElegido ? 'btn-primary' : 'btn-secundario'}" aria-pressed="${e === estadoElegido}" data-estado="${e}">
+          ${ESTADOS[e]} (${hallados.filter(c => cumpleEstado(c, e)).length})</button>`).join('');
+      renderLista(hallados.filter(c => cumpleEstado(c, estadoElegido)));
+    }
+
+    // "Nombre (correo)" se muestra en dos renglones
+    function editor(texto) {
+      const partes = String(texto || '-').match(/^(.*?)(?:\s*\(([^()]*)\))?$/s);
+      return App.esc(partes[1]) + (partes[2] ? ` <span class="menor">${App.esc(partes[2])}</span>` : '');
+    }
+
+    function renderLista(data) {
+      const body = document.getElementById('listaBody');
+      if (data.length === 0) {
+        body.innerHTML = `<tr><td colspan="7">${listaCompleta.length
+          ? 'Ningún contrato coincide con la búsqueda. Pruebe con otro texto o elija "Todos".'
+          : 'Aún no hay contratos registrados.'}</td></tr>`;
+        return;
+      }
+      const esc = App.esc;
+      const verTexto = App.rol() === 'Auditor' ? 'Ver' : 'Abrir';
+      const esAdmin = App.rol() === 'Administrador';
+
+      body.innerHTML = data.map(c => {
+        const enlaces = [App.enlace(c.expedienteUrl, 'Expediente'), App.enlace(c.contratoUrl, 'Contrato con garantía')]
+          .filter(Boolean).join('<br>') || '<span class="suave">Sin enlaces</span>';
+        return `
+          <tr>
+            <td><strong>${esc(c.numContrato || 'Sin número')}</strong> <span class="menor">Registro ${esc(c.consecutivo)}</span></td>
+            <td data-t="Dependencia">${esc(c.dependencia)} <span class="menor">${esc(c.tipo)}</span></td>
+            <td data-t="Proveedor">${esc(c.proveedor || '-')}</td>
+            <td data-t="Estado"><span class="etiqueta ${c.esFinalizado ? 'neutra' : ''}">${esc(c.estatus)}</span></td>
+            <td>${enlaces}</td>
+            <td data-t="Última edición">${editor(c.creadoEditadoPor)}</td>
+            <td class="acciones">
+              <button class="btn btn-sm btn-secundario" data-accion="editar" data-id="${esc(c.consecutivo)}">${verTexto}</button>
+              ${esAdmin ? `<button class="btn btn-sm btn-quitar" data-accion="eliminar" data-id="${esc(c.consecutivo)}">Eliminar</button>` : ''}
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('filtroEstado').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-estado]');
+      if (!boton) return;
+      estadoElegido = boton.dataset.estado;
+      filtrarLista();
+      document.querySelector(`#filtroEstado [data-estado="${estadoElegido}"]`).focus();
+    });
+
+    async function eliminar(boton) {
+      if (!confirm(`¿Está seguro de que desea eliminar permanentemente el registro ${boton.dataset.id}?`)) return;
+      boton.disabled = true;
+      try {
+        const res = await App.llamar('eliminarContrato', boton.dataset.id);
+        res.success ? App.mensaje(res.message) : alert(res.message);
+        cargarLista();
+      } catch (err) {
+        boton.disabled = false;
+        App.error(err);
+      }
+    }
+
+    document.getElementById('listaBody').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-accion]');
+      if (!boton) return;
+      if (boton.dataset.accion === 'editar') App.ir('panelContrato', boton.dataset.id);
+      else eliminar(boton);
+    });
+
+    window.onload = function() {
+      if (!App.iniciar()) return;
+      if (App.rol() === 'Auditor') document.getElementById('btnNuevo').style.display = 'none';
+      cargarLista();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+  <?!= estilos ?>
+</head>
+<body data-pagina="Usuarios_Admin">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido">
+    <div class="encabezado">
+      <h1>Usuarios</h1>
+      <button class="btn btn-primary" onclick="abrirModalNuevo()">Agregar usuario</button>
+    </div>
+    <div class="bloque">
+      <table class="tabla">
+        <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Acceso</th><th class="col-acciones"></th></tr></thead>
+        <tbody id="usuariosBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Modal para Agregar/Editar Usuario -->
+  <div class="modal fade" id="usuarioModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title" id="modalTitle">Usuario</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <form id="usuarioForm" onsubmit="guardarUsuario(event)">
+            <input type="hidden" id="esNuevo" value="true">
+            <div class="mb-3">
+              <label for="usr_nombre" class="form-label">Nombre completo</label>
+              <input type="text" class="form-control" id="usr_nombre" required>
+            </div>
+            <div class="mb-3">
+              <label for="usr_email" class="form-label">Correo electrónico</label>
+              <input type="email" class="form-control" id="usr_email" required>
+            </div>
+            <div class="mb-3">
+              <label for="usr_contrasena" class="form-label">Contraseña</label>
+              <input type="password" class="form-control" id="usr_contrasena" minlength="10" maxlength="200" autocomplete="new-password">
+              <div id="ayudaContrasena" class="form-text"></div>
+            </div>
+            <div class="mb-3">
+              <label for="usr_rol" class="form-label">Rol</label>
+              <select class="form-select" id="usr_rol" required>
+                <option value="Administrador">Administrador</option>
+                <option value="Supervisor">Supervisor</option>
+                <option value="Auditor">Auditor</option>
+              </select>
+            </div>
+            <div class="text-end">
+              <button type="button" class="btn btn-secundario me-2" data-bs-dismiss="modal">Cancelar</button>
+              <button type="submit" class="btn btn-primary">Guardar usuario</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
+  <script>
+    let modalObj = null;
+    let listaUsuarios = [];
+    const campo = id => document.getElementById(id);
+
+    async function cargarUsuarios() {
+      App.cargando(true);
+      try {
+        listaUsuarios = await App.llamar('obtenerUsuariosAdmin');
+        renderUsuarios();
+      } catch (err) {
+        App.error(err);
+      }
+      App.cargando(false);
+    }
+
+    function renderUsuarios() {
+      const esc = App.esc;
+      campo('usuariosBody').innerHTML = listaUsuarios.map((usr, i) => `
+        <tr>
+          <td><strong>${esc(usr.nombre)}</strong></td>
+          <td>${esc(usr.email)}</td>
+          <td>${esc(usr.rol)}</td>
+          <td>${usr.activo ? 'Activo' : '<span class="etiqueta quitar">Bloqueado: asigne contraseña</span>'}</td>
+          <td class="acciones">
+              <button class="btn btn-sm btn-secundario" data-accion="editar" data-i="${i}">Editar</button>
+              <button class="btn btn-sm btn-quitar" data-accion="eliminar" data-i="${i}">Eliminar</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="5" >No hay usuarios registrados.</td></tr>';
+    }
+
+    function abrirModal(usr) {
+      campo('usuarioForm').reset();
+      campo('esNuevo').value = usr ? 'false' : 'true';
+      campo('modalTitle').innerText = usr ? 'Editar usuario' : 'Nuevo usuario';
+      campo('usr_email').disabled = !!usr; // El correo identifica al usuario
+      campo('usr_contrasena').required = !usr;
+      campo('ayudaContrasena').innerText = 'Mínimo 10 caracteres.' + (usr ? ' Déjela vacía para conservar la actual.' : '');
+      if (usr) {
+        campo('usr_nombre').value = usr.nombre;
+        campo('usr_email').value = usr.email;
+        campo('usr_rol').value = usr.rol;
+      }
+      modalObj.show();
+    }
+
+    function abrirModalNuevo() {
+      abrirModal(null);
+    }
+
+    async function guardarUsuario(event) {
+      event.preventDefault();
+      const datos = {
+        esNuevo: campo('esNuevo').value === 'true',
+        nombre: campo('usr_nombre').value.trim(),
+        email: campo('usr_email').value.trim(),
+        contrasena: campo('usr_contrasena').value,
+        rol: campo('usr_rol').value
+      };
+      App.cargando(true);
+      try {
+        const res = await App.llamar('guardarUsuarioAdmin', datos);
+        if (!res.success) alert(res.message);
+        else {
+          App.mensaje(res.message);
+          modalObj.hide();
+          await cargarUsuarios();
+        }
+      } catch (err) {
+        App.error(err);
+      }
+      App.cargando(false);
+    }
+
+    async function eliminarUsuario(usr) {
+      if (!confirm(`¿Está seguro de que desea eliminar al usuario '${usr.email}'?`)) return;
+      App.cargando(true);
+      try {
+        App.mensaje((await App.llamar('eliminarUsuarioAdmin', usr.email)).message);
+        await cargarUsuarios();
+      } catch (err) {
+        App.error(err);
+      }
+      App.cargando(false);
+    }
+
+    campo('usuariosBody').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-accion]');
+      if (!boton) return;
+      const usr = listaUsuarios[Number(boton.dataset.i)];
+      if (boton.dataset.accion === 'editar') abrirModal(usr);
+      else eliminarUsuario(usr);
+    });
+
+    window.onload = function() {
+      if (!App.iniciar(['Administrador'])) return;
+      modalObj = new bootstrap.Modal(campo('usuarioModal'));
+      cargarUsuarios();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+  <?!= estilos ?>
+  <style>
+    .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; margin-bottom: 24px; }
+    .resumen dt { font-size: 0.875rem; font-weight: 400; color: var(--tinta-suave); }
+    .resumen dd { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+
+    .pestanas { gap: 4px; list-style: none; padding: 0; margin: 0; }
+    .pestanas .nav-link { transition: none; color: var(--tinta-suave); font-weight: 600; padding: 10px 18px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; }
+    .pestanas .nav-link:hover { color: var(--azul); }
+    .pestanas .nav-link.active { background: var(--papel); border-color: var(--linea); color: var(--azul-oscuro); position: relative; z-index: 1; margin-bottom: -1px; padding-bottom: 11px; }
+    #formulario { border-top-left-radius: 0; }
+
+    /* La ruta: cada punto es una etapa; relleno = terminada, anillo = en curso, gris = sin iniciar */
+    .etapas { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
+    .ruta h3 { color: var(--tinta-suave); font-size: 0.875rem; margin: 0 0 6px 12px; }
+    .ruta h3 ~ h3 { margin-top: 18px; }
+    .etapa { position: relative; display: flex; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-radius: 4px; background: none; color: inherit; text-align: left; }
+    .etapa:hover { background: #f3f7f9; }
+    .etapa[aria-current] { background: var(--azul-claro); }
+    .etapa + .etapa::before { content: ''; position: absolute; left: 20px; top: -13px; height: 24px; width: 2px; background: var(--linea); }
+    .etapa-nombre { display: block; font-weight: 600; line-height: 1.3; }
+    .etapa-nota { display: block; font-size: 0.875rem; color: var(--tinta-suave); }
+    .punto { --c: var(--gris); position: relative; z-index: 1; flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 3px solid var(--c); background: var(--papel); }
+    .punto.terminada { background: var(--c); }
+    .punto.verde { --c: var(--verde); }
+    .punto.amarillo { --c: var(--ambar); }
+    .punto.rojo { --c: var(--rojo); }
+    .obs { border-top: 1px solid var(--linea); margin-top: 24px; padding-top: 20px; }
+
+    .guardar { position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: flex-end; align-items: center; gap: 20px; padding: 16px 0; margin-top: 8px; background: var(--fondo); }
+
+    @media (max-width: 760px) {
+      .etapas { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .ruta { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 8px; }
+      .ruta h3, .etapa + .etapa::before { display: none; }
+      .etapa { width: auto; flex: none; max-width: 190px; }
+      .pestanas .nav-link { padding-inline: 11px; }
+    }
+  </style>
+</head>
+<body data-pagina="listaRegistros">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido">
+    <div class="encabezado">
+      <div>
+        <h1 id="header_title">Contrato</h1>
+        <p id="avance" class="suave mt-1 mb-0"></p>
+      </div>
+      <a id="volver" href="#" target="_top">Volver a contratos</a>
+    </div>
+
+    <dl id="resumen" class="resumen hidden"></dl>
+
+    <ul class="nav pestanas" role="tablist">
+      <li><button type="button" class="nav-link active" id="irDatos" data-bs-toggle="tab" data-bs-target="#tabDatos" role="tab">Datos generales</button></li>
+      <li><button type="button" class="nav-link" id="irEtapas" data-bs-toggle="tab" data-bs-target="#tabEtapas" role="tab">Etapas</button></li>
+      <li><button type="button" class="nav-link" id="irDocumentos" data-bs-toggle="tab" data-bs-target="#tabDocumentos" role="tab">Documentos</button></li>
+    </ul>
+
+    <div class="tab-content bloque" id="formulario">
+      <div class="tab-pane show active" id="tabDatos" role="tabpanel" aria-labelledby="irDatos">
+        <div class="row g-3">
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_numContrato">Número de contrato</label>
+            <input type="text" id="info_numContrato" class="form-control">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="info_dependencia">Dependencia ejecutora</label>
+            <select id="info_dependencia" class="form-select"></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_proveedor">Proveedor</label>
+            <input type="text" id="info_proveedor" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="info_objeto">Objeto</label>
+            <textarea id="info_objeto" class="form-control" rows="2"></textarea>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_tipoContratacion">Tipo de contratación</label>
+            <select id="info_tipoContratacion" class="form-select"></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_procedimiento">Procedimiento</label>
+            <select id="info_procedimiento" class="form-select"></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_tipoContrato">Tipo de contrato</label>
+            <select id="info_tipoContrato" class="form-select"><option value="Nuevo">Nuevo</option><option value="Modificatorio">Modificatorio</option></select>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_monto">Monto</label>
+            <input type="number" id="info_monto" class="form-control" step="0.01" min="0">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_fechaSolicitud">Fecha de solicitud</label>
+            <input type="date" id="info_fechaSolicitud" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_fechaAprobacion">Fecha de aprobación</label>
+            <input type="date" id="info_fechaAprobacion" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_inicioVigencia">Inicio de vigencia</label>
+            <input type="date" id="info_inicioVigencia" class="form-control">
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="info_finVigencia">Fin de vigencia</label>
+            <input type="date" id="info_finVigencia" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="info_desglose">Desglose</label>
+            <input type="text" id="info_desglose" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="tabEtapas" role="tabpanel" aria-labelledby="irEtapas">
+        <div class="etapas">
+          <nav id="ruta" class="ruta" aria-label="Etapas del contrato"></nav>
+          <div id="detalleEtapas"></div>
+        </div>
+      </div>
+      <div class="tab-pane" id="tabDocumentos" role="tabpanel" aria-labelledby="irDocumentos">
+        <p class="suave">Pegue el enlace de cada documento. El expediente cuenta como completo cuando están los tres.</p>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label" for="doc_comite">Comité</label>
+            <input type="url" id="doc_comite" class="form-control" placeholder="https://">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="doc_expediente">Expediente</label>
+            <input type="url" id="doc_expediente" class="form-control" placeholder="https://">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="doc_contrato">Contrato con garantía</label>
+            <input type="url" id="doc_contrato" class="form-control" placeholder="https://">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="guardar">
+      <span id="estadoGuardado" class="suave" role="status"></span>
+      <button id="btnGuardar" class="btn btn-primary px-4" onclick="guardarRegistro()">Guardar contrato</button>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
+  <script>
+    let consecutivoActual = '';
+    let panel = null; // Listas, umbrales, días inhábiles y fecha de hoy según el servidor
+
+    window.onload = async function() {
+      if (!App.iniciar()) return;
+      document.getElementById('volver').href = App.url('listaRegistros');
+      const idCarga = "<?= idCarga ?>";
+      try {
+        panel = await App.llamar('obtenerPanel', idCarga);
+        populateDropdowns();
+        renderStages();
+        if (idCarga && !panel.contrato) {
+          App.aviso(`No se encontró el registro ${idCarga}.`, 'listaRegistros', 'Ir al listado');
+          return;
+        }
+        if (panel.contrato) {
+          cargarDatosEnForm(panel.contrato);
+          bootstrap.Tab.getOrCreateInstance(document.getElementById('irEtapas')).show();
+        }
+        const pendiente = stagesDef.find(s => campo(s.key, 'est').value !== 'Completa');
+        elegirEtapa((pendiente || stagesDef[0]).key);
+        refrescar();
+        disableAllInputsForAuditor();
+        const formulario = document.getElementById('formulario');
+        ['input', 'change'].forEach(tipo => formulario.addEventListener(tipo, () => {
+          document.getElementById('estadoGuardado').innerText = 'Hay cambios sin guardar';
+          refrescar();
+        }));
+      } catch (err) {
+        App.error(err);
+      }
+      App.cargando(false);
+    };
+
+    const campo = (key, nombre) => document.getElementById(`st_${key}_${nombre}`);
+    const ocultar = (id, si) => document.getElementById(id).classList.toggle('hidden', si);
+
+    // Actualiza título, resumen y ruta con lo que hay en el formulario
+    function refrescar() {
+      stagesDef.forEach(s => {
+        ajustarEtapa(s);
+        pintarIndicador(s);
+      });
+      const v = id => document.getElementById(id).value;
+      const fecha = iso => iso ? iso.split('-').reverse().join('/') : 'sin fecha';
+      document.getElementById('header_title').innerText = consecutivoActual
+        ? 'Contrato ' + (v('info_numContrato') || 'sin número') : 'Nuevo contrato';
+      const listas = stagesDef.filter(s => campo(s.key, 'est').value === 'Completa').length;
+      document.getElementById('avance').innerText = consecutivoActual
+        ? `Registro ${consecutivoActual}. ${listas} de ${stagesDef.length} etapas completas.`
+        : 'Capture los datos generales y guarde. Puede completar las etapas después.';
+      ocultar('resumen', !consecutivoActual);
+      document.getElementById('resumen').innerHTML = [
+        ['Dependencia', v('info_dependencia') || '-'],
+        ['Proveedor', v('info_proveedor') || '-'],
+        ['Monto', v('info_monto') === '' ? '-' : Number(v('info_monto')).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })],
+        ['Vigencia', v('info_inicioVigencia') || v('info_finVigencia') ? `${fecha(v('info_inicioVigencia'))} al ${fecha(v('info_finVigencia'))}` : '-']
+      ].map(([t, d]) => `<div><dt>${t}</dt><dd>${App.esc(d)}</dd></div>`).join('');
+    }
+
+    function disableAllInputsForAuditor() {
+      if (App.rol() !== 'Auditor') return;
+      document.querySelectorAll('#formulario input, #formulario select, #formulario textarea').forEach(el => { el.disabled = true; });
+      document.getElementById('btnGuardar').style.display = 'none';
+      document.getElementById('estadoGuardado').innerText = 'Solo lectura: su rol de Auditor permite consultar, no modificar.';
+    }
+
+    function cargarDatosEnForm(data) {
+      consecutivoActual = data.consecutivo;
+      const info = data.infoGeneral;
+      document.getElementById('info_numContrato').value = info.numContrato || '';
+      elegir('info_dependencia', info.dependencia);
+      elegir('info_tipoContratacion', info.tipoContratacion);
+      elegir('info_procedimiento', info.procedimiento);
+      elegir('info_tipoContrato', info.tipoContrato || 'Nuevo');
+      document.getElementById('info_proveedor').value = info.proveedor || '';
+      document.getElementById('info_inicioVigencia').value = info.inicioVigencia;
+      document.getElementById('info_finVigencia').value = info.finVigencia;
+      document.getElementById('info_monto').value = info.monto;
+      document.getElementById('info_desglose').value = info.desglose || '';
+      document.getElementById('info_fechaAprobacion').value = info.fechaAprobacion;
+      document.getElementById('info_fechaSolicitud').value = info.fechaSolicitud;
+      document.getElementById('info_objeto').value = info.objeto || '';
+
+      stagesDef.forEach(s => {
+        const stage = s.cat === 'I' ? data.etapaInterna[s.key] : data.etapasExternas[s.key];
+        if (stage) {
+          elegir(`st_${s.key}_est`, stage.estatus || 'Pendiente');
+          document.getElementById(`st_${s.key}_ini`).value = stage.inicio;
+          document.getElementById(`st_${s.key}_fin`).value = stage.fin;
+          document.getElementById(`st_${s.key}_fechaObs`).value = stage.fechaObs;
+          document.getElementById(`st_${s.key}_detalleObs`).value = stage.detalleObs || '';
+          document.getElementById(`st_${s.key}_fechaSolv`).value = stage.fechaSolv;
+
+          if (stage.tipoObs === "Interna") document.getElementById(`st_${s.key}_tipo_int`).checked = true;
+          if (stage.tipoObs === "Externa") document.getElementById(`st_${s.key}_tipo_ext`).checked = true;
+          document.getElementById(`st_${s.key}_orig_jur`).checked = stage.origenJuridico;
+          document.getElementById(`st_${s.key}_orig_dep`).checked = stage.origenDependencia;
+
+          if (s.key === 'anexo') {
+            document.getElementById(`st_${s.key}_vig`).value = stage.fechaVigencia;
+            document.getElementById(`st_${s.key}_monto_sin_iva`).value = stage.montoSinIva;
+
+            const chkSeExime = document.getElementById(`st_${s.key}_se_exime`);
+            if (chkSeExime) {
+              chkSeExime.checked = stage.seExime;
+            }
+
+            const dateExencion = document.getElementById(`st_${s.key}_fecha_exencion`);
+            if (dateExencion) {
+              dateExencion.value = stage.fechaExencion;
+            }
+          }
+        }
+      });
+
+      document.getElementById('doc_comite').value = data.documentos.comite;
+      document.getElementById('doc_expediente').value = data.documentos.expediente;
+      document.getElementById('doc_contrato').value = data.documentos.contratoFirmado;
+    }
+
+    // Si el valor guardado ya no está en la lista, se agrega para no perderlo al guardar
+    function elegir(id, valor) {
+      const select = document.getElementById(id);
+      if (!Array.from(select.options).some(o => o.value === valor)) {
+        select.add(new Option(valor || '(sin dato)', valor));
+      }
+      select.value = valor;
+    }
+
+    function opciones(lista) {
+      return lista.map(i => `<option value="${App.esc(i)}">${App.esc(i)}</option>`).join('');
+    }
+
+    function populateDropdowns() {
+      document.getElementById('info_dependencia').innerHTML = opciones(panel.listas.dependencias);
+      document.getElementById('info_tipoContratacion').innerHTML = opciones(panel.listas.tiposContratacion);
+      document.getElementById('info_procedimiento').innerHTML = opciones(panel.listas.procedimientos);
+    }
+
+    const stagesDef = [
+      { key: 'revisionDoc', label: 'Revisión Documentación', cat: 'I' },
+      { key: 'elaboracion', label: 'Elaboración Contrato', cat: 'I' },
+      { key: 'validacion', label: 'Validación Jurídico', cat: 'I' },
+      { key: 'gobernacion', label: 'Gobernación', cat: 'E' },
+      { key: 'proveedor', label: 'Proveedor', cat: 'E' },
+      { key: 'dependenciaEjecutora', label: 'Dep. Ejecutora', cat: 'E' },
+      { key: 'administracion', label: 'Administración', cat: 'E' },
+      { key: 'secretaria', label: 'Secretaría Municipal', cat: 'E', sec: true },
+      { key: 'alcaldesa', label: 'Alcaldesa', cat: 'E' },
+      { key: 'anexo', label: 'Anexo Cheque/Fianza', cat: 'E' },
+      { key: 'entrega', label: 'Entrega', cat: 'E' }
+    ];
+
+    function renderStages() {
+      const caja = (key, nombre, texto, control) => `<div class="col-sm-6">
+          <label class="form-label" for="st_${key}_${nombre}">${texto}</label>${control.replace('@', `id="st_${key}_${nombre}"`)}</div>`;
+      const fecha = '<input type="date" @ class="form-control">';
+      const casilla = (key, nombre, texto, extra) => `<div class="form-check form-check-inline">
+          <input class="form-check-input" id="st_${key}_${nombre}" ${extra}>
+          <label class="form-check-label" for="st_${key}_${nombre}">${texto}</label></div>`;
+
+      const grupo = (titulo, cat) => `<h3>${titulo}</h3>` + stagesDef.filter(s => s.cat === cat).map(s => `
+        <button type="button" class="etapa" data-etapa="${s.key}">
+          <span class="punto" id="st_${s.key}_dot"></span>
+          <span><span class="etapa-nombre">${s.label}</span><span class="etapa-nota" id="st_${s.key}_nota"></span></span>
+        </button>`).join('');
+      document.getElementById('ruta').innerHTML = grupo('Etapa interna', 'I') + grupo('Etapa externa', 'E');
+
+      document.getElementById('detalleEtapas').innerHTML = stagesDef.map(({ key, label }) => `
+        <section id="det_${key}" class="hidden" aria-labelledby="tit_${key}">
+          <h2 id="tit_${key}">${label}</h2>
+          <p id="st_${key}_dias" class="suave mt-1"></p>
+          <div class="row g-3">
+            <div class="col-12"><div class="row"><div class="col-sm-6">
+              <label class="form-label" for="st_${key}_est">Estatus</label>
+              <select id="st_${key}_est" class="form-select">${opciones(panel.listas.estatus)}</select></div></div></div>
+            ${caja(key, 'ini', 'Fecha de inicio', fecha)}
+            ${caja(key, 'fin', 'Fecha de fin', fecha + '<div class="form-text" id="ayuda_fin_' + key + '">Se habilita al marcar la etapa como Completa.</div>')}
+            ${key !== 'anexo' ? '' : `
+              ${caja(key, 'vig', 'Fecha de vigencia', fecha)}
+              ${caja(key, 'monto_sin_iva', 'Monto sin IVA', '<input type="number" @ class="form-control" step="0.01" min="0">')}
+              <div class="col-12">${casilla(key, 'se_exime', 'Se exime', 'type="checkbox"')}</div>
+              <div id="exencion_box" class="col-12"><div class="row">${caja(key, 'fecha_exencion', 'Fecha de exención', fecha)}</div></div>`}
+          </div>
+          <div id="obs_box_${key}" class="obs">
+            <h3 class="mb-3">Observación</h3>
+            <div class="row g-3">
+              <div class="col-12">
+                <label class="form-label" for="st_${key}_detalleObs">Detalle</label>
+                <textarea id="st_${key}_detalleObs" class="form-control" rows="2"></textarea>
+              </div>
+              ${caja(key, 'fechaObs', 'Fecha de la observación', fecha)}
+              ${caja(key, 'fechaSolv', 'Fecha en que se solventó', fecha)}
+              <div class="col-12" id="obs_metadata_${key}">
+                <span class="form-label d-block">Tipo</span>
+                ${casilla(key, 'tipo_int', 'Interna', `type="radio" name="tipo_obs_${key}" value="Interna"`)}
+                ${casilla(key, 'tipo_ext', 'Externa', `type="radio" name="tipo_obs_${key}" value="Externa"`)}
+              </div>
+              <div class="col-12" id="externa_options_${key}">
+                <span class="form-label d-block">Origen</span>
+                ${casilla(key, 'orig_jur', 'Jurídico', 'type="checkbox"')}
+                ${casilla(key, 'orig_dep', 'Dependencia', 'type="checkbox"')}
+              </div>
+            </div>
+          </div>
+        </section>`).join('');
+    }
+
+    document.getElementById('ruta').addEventListener('click', ev => {
+      const boton = ev.target.closest('button[data-etapa]');
+      if (boton) elegirEtapa(boton.dataset.etapa);
+    });
+
+    function elegirEtapa(key) {
+      stagesDef.forEach(s => ocultar('det_' + s.key, s.key !== key));
+      document.querySelectorAll('.etapa').forEach(b => {
+        if (b.dataset.etapa === key) {
+          b.setAttribute('aria-current', 'step');
+          const ruta = b.parentElement;
+          ruta.scrollLeft = b.offsetLeft - ruta.offsetLeft - 40; // Solo tiene efecto en el teléfono
+        } else {
+          b.removeAttribute('aria-current');
+        }
+      });
+    }
+
+    // Muestra solo los campos que aplican. Lo ya capturado nunca se oculta
+    function ajustarEtapa({ key }) {
+      const est = campo(key, 'est').value;
+      const detalle = campo(key, 'detalleObs').value.trim();
+      const externa = campo(key, 'tipo_ext').checked;
+      const origen = campo(key, 'orig_jur').checked || campo(key, 'orig_dep').checked;
+      const tipo = externa || campo(key, 'tipo_int').checked;
+      const hayObs = detalle || tipo || origen || campo(key, 'fechaObs').value || campo(key, 'fechaSolv').value;
+      ocultar('obs_box_' + key, !(est === 'Observación' || hayObs));
+      ocultar('obs_metadata_' + key, !(detalle || tipo || origen));
+      ocultar('externa_options_' + key, !(externa || origen));
+
+      if (App.rol() !== 'Auditor') {
+        const finBloqueado = est !== 'Completa' && !campo(key, 'fechaSolv').value;
+        campo(key, 'fin').disabled = finBloqueado;
+        ocultar('ayuda_fin_' + key, !finBloqueado);
+      }
+      if (key === 'anexo') {
+        const exime = campo(key, 'se_exime').checked;
+        ocultar('exencion_box', !exime);
+        if (!exime) campo(key, 'fecha_exencion').value = '';
+      }
+    }
+
+    // Se calcula en el navegador con los umbrales del servidor. Una etapa abierta se mide contra hoy
+    function pintarIndicador(s) {
+      const est = campo(s.key, 'est').value;
+      const entregado = campo('entrega', 'est').value === 'Completa' && campo('entrega', 'fin').value;
+      const inicio = campo(s.key, 'ini').value;
+      const finReal = campo(s.key, 'fin').value;
+      const fin = finReal || (est !== 'Completa' && !entregado ? panel.hoy : '');
+      let color = '', nota = est, detalle = 'Capture la fecha de inicio para medir el tiempo.';
+      if (inicio && fin) {
+        const u = panel.umbrales;
+        const dias = App.diasHabiles(inicio, fin, panel.inhabiles);
+        color = dias <= (s.sec ? u.secretariaVerde : u.estandarVerde) ? 'verde'
+          : dias <= (s.sec ? u.secretariaAmarillo : u.estandarAmarillo) ? 'amarillo' : 'rojo';
+        const cuenta = dias + (dias === 1 ? ' día' : ' días');
+        const lectura = { verde: 'en tiempo', amarillo: 'próxima a vencer', rojo: 'excedida' }[color];
+        nota = `${est}, ${cuenta}`;
+        detalle = `${cuenta} hábiles${finReal ? '' : ' hasta hoy'}, ${lectura}.`;
+      } else if (inicio) {
+        detalle = 'Capture la fecha de fin para medir el tiempo.';
+      }
+      campo(s.key, 'nota').innerText = nota;
+      campo(s.key, 'dias').innerText = detalle;
+      campo(s.key, 'dot').className = `punto ${color} ${est === 'Completa' ? 'terminada' : ''}`;
+    }
+
+    function isValidUrl(string) {
+      try {
+        const url = new URL(string);
+        return url.protocol === "http:" || url.protocol === "https:";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function guardarRegistro() {
+      const comUrl = document.getElementById('doc_comite').value.trim();
+      const expUrl = document.getElementById('doc_expediente').value.trim();
+      const contUrl = document.getElementById('doc_contrato').value.trim();
+
+      if (comUrl !== "" && !isValidUrl(comUrl)) {
+        alert("El campo 'Comité' debe ser una URL válida (ej: https://ejemplo.com).");
+        return;
+      }
+      if (expUrl !== "" && !isValidUrl(expUrl)) {
+        alert("El campo 'Expediente' debe ser una URL válida (ej: https://ejemplo.com).");
+        return;
+      }
+      if (contUrl !== "" && !isValidUrl(contUrl)) {
+        alert("El campo 'Contrato con garantía' debe ser una URL válida (ej: https://ejemplo.com).");
+        return;
+      }
+
+      const data = {
+        consecutivo: consecutivoActual,
+        infoGeneral: {
+          numContrato: document.getElementById('info_numContrato').value,
+          dependencia: document.getElementById('info_dependencia').value,
+          tipoContratacion: document.getElementById('info_tipoContratacion').value,
+          procedimiento: document.getElementById('info_procedimiento').value,
+          tipoContrato: document.getElementById('info_tipoContrato').value,
+          proveedor: document.getElementById('info_proveedor').value,
+          inicioVigencia: document.getElementById('info_inicioVigencia').value,
+          finVigencia: document.getElementById('info_finVigencia').value,
+          monto: document.getElementById('info_monto').value,
+          desglose: document.getElementById('info_desglose').value,
+          fechaAprobacion: document.getElementById('info_fechaAprobacion').value,
+          fechaSolicitud: document.getElementById('info_fechaSolicitud').value,
+          objeto: document.getElementById('info_objeto').value
+        },
+        etapaInterna: {},
+        etapasExternas: {},
+        documentos: {
+          comite: comUrl,
+          expediente: expUrl,
+          contratoFirmado: contUrl
+        }
+      };
+
+      stagesDef.forEach(s => {
+        const tipoInt = document.getElementById(`st_${s.key}_tipo_int`).checked;
+        const tipoExt = document.getElementById(`st_${s.key}_tipo_ext`).checked;
+
+        const chkSeExime = document.getElementById(`st_${s.key}_se_exime`);
+        const dateExencion = document.getElementById(`st_${s.key}_fecha_exencion`);
+
+        const stageData = {
+          estatus: document.getElementById(`st_${s.key}_est`).value,
+          inicio: document.getElementById(`st_${s.key}_ini`).value,
+          fin: document.getElementById(`st_${s.key}_fin`).value,
+          fechaObs: document.getElementById(`st_${s.key}_fechaObs`).value,
+          detalleObs: document.getElementById(`st_${s.key}_detalleObs`).value,
+          fechaSolv: document.getElementById(`st_${s.key}_fechaSolv`).value,
+          tipoObs: tipoInt ? "Interna" : (tipoExt ? "Externa" : ""),
+          origenJuridico: document.getElementById(`st_${s.key}_orig_jur`).checked,
+          origenDependencia: document.getElementById(`st_${s.key}_orig_dep`).checked,
+          fechaVigencia: s.key === 'anexo' ? document.getElementById(`st_${s.key}_vig`).value : "",
+          montoSinIva: s.key === 'anexo' ? document.getElementById(`st_${s.key}_monto_sin_iva`).value : "",
+          seExime: !!(chkSeExime && chkSeExime.checked),
+          fechaExencion: s.key === 'anexo' ? (chkSeExime && chkSeExime.checked && dateExencion ? dateExencion.value : "") : ""
+        };
+        if (s.cat === 'I') data.etapaInterna[s.key] = stageData;
+        else data.etapasExternas[s.key] = stageData;
+      });
+
+      const boton = document.getElementById('btnGuardar');
+      boton.disabled = true;
+      boton.innerText = 'Guardando...';
+      try {
+        const res = await App.llamar('guardarProgresoContrato', data);
+        consecutivoActual = res.consecutivo;
+        document.getElementById('estadoGuardado').innerText = '';
+        refrescar();
+        App.mensaje(res.message);
+      } catch (err) {
+        // No se redirige: así no se pierde lo capturado
+        alert(err.sesion ? 'Su sesión expiró y los cambios NO se guardaron. Copie lo que necesite antes de volver a iniciar sesión.' : 'No se guardó: ' + err.message);
+      }
+      boton.disabled = false;
+      boton.innerText = 'Guardar contrato';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+  <?!= estilos ?>
+  <style>
+    .reparto { display: flex; gap: 2px; height: 16px; background: #e4ebee; border-radius: 3px; overflow: hidden; }
+    .reparto-alto { height: 36px; }
+    .reparto > div { min-width: 4px; }
+    .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; margin-top: 20px; }
+    .cifras > div > span { display: block; }
+    .cifras .kpi-value { font-size: 2.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .muestra { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 8px; }
+    .pareja { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; margin-top: 20px; }
+    .pareja .bloque { margin: 0; }
+  </style>
+</head>
+<body data-pagina="dashboardKPI">
+  <header id="barra"></header>
+  <div id="loader"><div class="spinner-border" role="status"><span class="visually-hidden">Cargando</span></div></div>
+  <main class="contenido">
+    <div class="encabezado">
+      <h1>Indicadores</h1>
+      <div class="d-flex flex-wrap gap-2">
+        <select id="filtroDependencia" class="form-select w-auto mw-100" aria-label="Dependencia" onchange="actualizarDashboard()">
+          <option value="">Todas las dependencias</option>
+        </select>
+        <button class="btn btn-secundario" onclick="actualizarDashboard()">Actualizar</button>
+      </div>
+    </div>
+
+    <section class="bloque">
+      <h2>Tiempo de las etapas</h2>
+      <p id="notaEtapas" class="suave mt-1 mb-3"></p>
+      <div id="barraEtapas" class="reparto reparto-alto"></div>
+      <div class="cifras">
+        <div><span class="kpi-value" id="kpiVerde">-</span><span><i class="muestra" style="background:var(--verde)"></i>En tiempo</span></div>
+        <div><span class="kpi-value" id="kpiAmarillo">-</span><span><i class="muestra" style="background:var(--ambar)"></i>Próximas a vencer</span></div>
+        <div><span class="kpi-value" id="kpiRojo">-</span><span><i class="muestra" style="background:var(--rojo)"></i>Excedidas</span><span id="kpiAbiertas" class="suave"></span></div>
+      </div>
+    </section>
+
+    <div class="pareja">
+      <section class="bloque">
+        <h2>Desempeño</h2>
+        <div class="cifras">
+          <div><span class="kpi-value" id="kpiTAT">-</span><span>Días hábiles en promedio, de la solicitud a la entrega (TAT)</span></div>
+          <div><span class="kpi-value" id="kpiRetrabajo">-</span><span>Contratos con observaciones (tasa de retrabajo)</span></div>
+        </div>
+      </section>
+      <section class="bloque">
+        <h2>Origen de las observaciones</h2>
+        <div id="barraObs" class="reparto mt-3"></div>
+        <div class="cifras">
+          <div><span class="kpi-value" id="kpiObsJuridico">-</span><span><i class="muestra" style="background:var(--azul-oscuro)"></i>Jurídico</span></div>
+          <div><span class="kpi-value" id="kpiObsDependencia">-</span><span><i class="muestra" style="background:#6fb3cc"></i>Dependencia</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>const WEB_APP_URL = "<?= webAppUrl ?>";</script>
+  <?!= comun ?>
+  <script>
+
+    async function actualizarDashboard() {
+      const select = document.getElementById('filtroDependencia');
+      App.cargando(true);
+      try {
+        const data = await App.llamar('obtenerMetricasDashboard', select.value);
+        const elegida = select.value;
+        select.length = 1; // Conserva la opción de todas
+        data.dependencias.forEach(d => select.add(new Option(d, d)));
+        select.value = elegida;
+        if (select.selectedIndex === -1) select.value = '';
+        renderIndicadores(data);
+      } catch (err) {
+        document.querySelectorAll('.kpi-value').forEach(el => { el.innerText = '-'; });
+        App.error(err);
+      }
+      App.cargando(false);
+    }
+
+    // Barra proporcional; las cifras exactas se muestran debajo
+    function pintarReparto(id, partes) {
+      const barra = document.getElementById(id);
+      barra.innerHTML = partes.filter(p => p.valor > 0)
+        .map(p => `<div style="flex:${Number(p.valor)};background:${p.color}" title="${p.texto}: ${Number(p.valor)}"></div>`).join('');
+      barra.setAttribute('role', 'img');
+      barra.setAttribute('aria-label', partes.map(p => `${p.texto}: ${Number(p.valor)}`).join(', '));
+    }
+
+    function renderIndicadores(data) {
+      const poner = (id, v) => { document.getElementById(id).innerText = v; };
+      const etapas = data.verdes + data.amarillos + data.rojos;
+      poner('notaEtapas', etapas ? `${etapas} etapas iniciadas, medidas en días hábiles.` : 'Aún no hay etapas iniciadas. Capture la fecha de inicio en un contrato para verlas aquí.');
+      poner('kpiVerde', data.verdes);
+      poner('kpiAmarillo', data.amarillos);
+      poner('kpiRojo', data.rojos);
+      poner('kpiAbiertas', data.abiertasVencidas ? `${data.abiertasVencidas} aún sin terminar` : '');
+      poner('kpiTAT', data.tatPromedio);
+      poner('kpiRetrabajo', data.tasaRetrabajo + '%');
+      poner('kpiObsJuridico', data.obsJuridico);
+      poner('kpiObsDependencia', data.obsDependencia);
+      pintarReparto('barraEtapas', [
+        { texto: 'En tiempo', valor: data.verdes, color: 'var(--verde)' },
+        { texto: 'Próximas a vencer', valor: data.amarillos, color: 'var(--ambar)' },
+        { texto: 'Excedidas', valor: data.rojos, color: 'var(--rojo)' }
+      ]);
+      pintarReparto('barraObs', [
+        { texto: 'Jurídico', valor: data.obsJuridico, color: 'var(--azul-oscuro)' },
+        { texto: 'Dependencia', valor: data.obsDependencia, color: '#6fb3cc' }
+      ]);
+    }
+
+    window.onload = function() {
+      if (App.iniciar()) actualizarDashboard();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<script>
+  // Funciones compartidas por todas las páginas. Cada página define antes WEB_APP_URL.
+  // El rol guardado aquí solo decide qué botones se ven: los permisos los aplica el servidor.
+  const App = {
+    rol: () => App.leer('userRol'),
+
+    leer(clave) {
+      try { return sessionStorage.getItem(clave) || ''; } catch (_) { return ''; }
+    },
+
+    // Escapa texto para insertarlo en HTML (contenido o atributos entre comillas)
+    esc(v) {
+      return String(v === null || v === undefined ? '' : v).replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
+    },
+
+    // Enlace seguro: solo http(s); cualquier otra cosa se descarta
+    enlace(url, texto) {
+      return /^https?:\/\//i.test(url || '')
+        ? `<a href="${App.esc(url)}" target="_blank" rel="noopener noreferrer">${App.esc(texto)}</a>` : '';
+    },
+
+    url(page, id) {
+      const sep = WEB_APP_URL.indexOf('?') !== -1 ? '&' : '?';
+      return WEB_APP_URL + sep + 'page=' + encodeURIComponent(page) + (id ? '&id=' + encodeURIComponent(id) : '');
+    },
+
+    ir(page, id) {
+      window.top.location.href = App.url(page, id);
+    },
+
+    // Llama a una función del servidor enviando siempre el token de sesión
+    llamar(funcion, ...args) {
+      return new Promise((ok, mal) => {
+        google.script.run
+          .withSuccessHandler(ok)
+          .withFailureHandler(err => {
+            const texto = String((err && err.message) || err);
+            const e = new Error(texto.replace(/^(\w*Error|Exception):\s*/, ''));
+            e.sesion = texto.indexOf('SESION_EXPIRADA') !== -1;
+            mal(e);
+          })[funcion](App.leer('token'), ...args);
+      });
+    },
+
+    error(err) {
+      if (err.sesion) App.pedirLogin('Su sesión expiró.');
+      else alert(err.message);
+    },
+
+    cargando(visible) {
+      const el = document.getElementById('loader');
+      if (el) el.style.display = visible ? 'flex' : 'none';
+    },
+
+    // El navegador puede bloquear la redirección automática, por eso también se muestra un enlace
+    aviso(mensaje, page, textoEnlace) {
+      document.body.innerHTML = `<div class="contenido text-center py-5"><p>${App.esc(mensaje)}</p>
+        <a class="btn btn-primary" target="_top" href="${App.esc(App.url(page))}">${App.esc(textoEnlace)}</a></div>`;
+      try { App.ir(page); } catch (_) { /* queda el enlace */ }
+    },
+
+    pedirLogin(mensaje) {
+      try { sessionStorage.clear(); } catch (_) { /* sin almacenamiento */ }
+      App.aviso(mensaje, 'Login', 'Iniciar sesión');
+    },
+
+    async salir() {
+      try { await App.llamar('cerrarSesion'); } catch (_) { /* la sesión local se borra igual */ }
+      App.pedirLogin('Sesión cerrada.');
+    },
+
+    // Comprueba la sesión y prepara la barra superior. Devuelve false si no se puede continuar
+    iniciar(rolesPermitidos) {
+      if (!App.leer('token')) {
+        App.pedirLogin('Debe iniciar sesión.');
+        return false;
+      }
+      if (rolesPermitidos && rolesPermitidos.indexOf(App.rol()) === -1) {
+        App.aviso('No tiene permisos para ver esta página.', 'listaRegistros', 'Ir al listado');
+        return false;
+      }
+      App.pintarBarra();
+      return true;
+    },
+
+    pintarBarra() {
+      const paginas = [['listaRegistros', 'Contratos'], ['dashboardKPI', 'Indicadores']];
+      if (App.rol() === 'Administrador') {
+        paginas.push(['Usuarios_Admin', 'Usuarios'], ['Bitacora', 'Bitácora'], ['Configuracion', 'Configuración']);
+      }
+      const enlaces = paginas.map(([pagina, texto]) =>
+        `<a href="${App.esc(App.url(pagina))}" target="_top"${document.body.dataset.pagina === pagina ? ' aria-current="page"' : ''}>${texto}</a>`).join('');
+      document.getElementById('barra').innerHTML = `<div class="barra-interior">
+        <span class="barra-marca">Gestión de Contratos</span>
+        <nav class="barra-enlaces" aria-label="Principal">${enlaces}</nav>
+        <div class="barra-usuario"><span id="userWelcome">${App.esc(App.leer('userNombre'))}, ${App.esc(App.rol())}</span>
+          <button type="button" onclick="App.salir()">Cerrar sesión</button></div></div>`;
+    },
+
+    // Confirmación breve que no interrumpe; los errores siguen usando alert
+    mensaje(texto) {
+      let el = document.getElementById('mensaje');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'mensaje';
+        el.setAttribute('role', 'status');
+        document.body.appendChild(el);
+      }
+      el.innerText = texto;
+      el.classList.remove('hidden');
+      clearTimeout(App.reloj);
+      App.reloj = setTimeout(() => el.classList.add('hidden'), 4000);
+    },
+
+    // Misma lógica que calcularDiasHabiles_ en Código.gs
+    diasHabiles(inicio, fin, inhabiles) {
+      if (!inicio || !fin) return 0;
+      const limite = Date.parse(fin + 'T00:00:00Z');
+      let dias = 0;
+      for (let t = Date.parse(inicio + 'T00:00:00Z'); t <= limite; t += 86400000) {
+        const d = new Date(t), sem = d.getUTCDay();
+        if (sem !== 0 && sem !== 6 && !inhabiles[d.toISOString().slice(0, 10)]) dias++;
+      }
+      return dias;
+    }
+  };
+</script>
